@@ -57,14 +57,6 @@ describe('getComposerEffortChoices', () => {
     expect(getComposerEffortChoices('custom', model('gpt-5.2'))).toBeUndefined()
     expect(getComposerEffortChoices('llamacpp', model('ordinary'))).toBeUndefined()
   })
-  it('takes OpenRouter levels from its catalog, not the model name', () => {
-    expect(getComposerEffortChoices('openrouter', model('openai/gpt-5'))).toBeUndefined()
-    const graded = getComposerEffortChoices('openrouter', model('openai/gpt-5'), { efforts: ['none', 'low', 'max'], mandatory: false })
-    expect(graded?.settingKey).toBe('reasoning_effort')
-    expect(graded?.choices).toEqual([{ value: 'none', label: 'Off' }, { value: 'low', label: 'Low' }, { value: 'max', label: 'Max' }])
-    expect(getComposerEffortChoices('openrouter', model('x/y'), { mandatory: false })?.choices.map((c) => c.value)).toEqual(['on', 'off'])
-    expect(getComposerEffortChoices('openrouter', model('x/y'), { mandatory: true })).toBeUndefined()
-  })
   it('limits xhigh to known supporting OpenAI families', () => {
     expect(getComposerEffortChoices('openai', model('o3'))?.choices.map((c) => c.value)).toEqual(['low', 'medium', 'high'])
     expect(getComposerEffortChoices('openai', model('gpt-5.2'))?.choices.map((c) => c.value)).toContain('xhigh')

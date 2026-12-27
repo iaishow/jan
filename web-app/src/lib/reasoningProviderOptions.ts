@@ -3,11 +3,6 @@ import {
   isThinkingBudgetLevelKey,
   type ThinkingBudgetLevelKey,
 } from './thinkingBudget'
-import {
-  OPENROUTER_EFFORT_SETTING_KEY,
-  OPENROUTER_PROVIDER,
-  openRouterReasoningParam,
-} from './openrouterReasoning'
 
 type ReasoningChoice = 'auto' | 'on' | 'off' | undefined
 
@@ -56,7 +51,6 @@ function readBudgetLevel(
  *   0 (off), plus `includeThoughts` to surface thought summaries.
  * - Anthropic: `thinking` adaptive (model-sized, no token guess) / disabled.
  * - OpenAI: `reasoningEffort` discrete level (no budget).
- * - OpenRouter: its unified `reasoning` object, sent in the request body.
  *
  * Returns undefined when the provider has no mapping or the user left reasoning
  * at its provider default.
@@ -67,14 +61,6 @@ export function buildReasoningProviderOptions(
 ): Record<string, JSONObject> | undefined {
   const reasoning = readReasoning(model)
   const level = readBudgetLevel(model)
-
-  if (providerId === OPENROUTER_PROVIDER) {
-    // The OpenAI-compatible SDK copies unknown provider options into the body.
-    const param = openRouterReasoningParam(
-      model?.settings?.[OPENROUTER_EFFORT_SETTING_KEY]?.controller_props?.value
-    )
-    return param ? { [OPENROUTER_PROVIDER]: { reasoning: param } } : undefined
-  }
 
   if (providerId === 'google' || providerId === 'gemini') {
     if (reasoning === 'off') {

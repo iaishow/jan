@@ -667,10 +667,7 @@
       "medium": "中",
       "high": "高",
       "xhigh": "极高",
-      "unlimited": "不限",
-      "max": "最高",
-      "minimal": "极低",
-      "none": "关"
+      "unlimited": "不限"
     }
   },
   "homeMode": {

@@ -15,13 +15,6 @@ import { localStorageKey } from '@/constants/localStorage'
 import { route } from '@/constants/routes'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { getLastUsedModel } from '@/utils/getModelToStart'
-import {
-  OPENROUTER_EFFORT_SETTING_KEY, OPENROUTER_PROVIDER, loadOpenRouterReasoning, openRouterEffortChoices,
-  type OpenRouterReasoning,
-} from '@/lib/openrouterReasoning'
-
-type EffortSettingKey = 'thinking_budget_tokens' | 'reasoning' | typeof OPENROUTER_EFFORT_SETTING_KEY
-const EFFORT_FALLBACK_LABELS: Record<string, string> = { xhigh: 'XHigh', none: 'Off' }
 
 interface ComposerModelPickerProps {
   model?: ThreadModel
@@ -55,25 +48,15 @@ function supportsLocalReasoning(model: Model | null): boolean {
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
-export function getComposerEffortChoices(
-  providerId: string,
-  model: Model | null,
-  /** OpenRouter's own description of the model, once its catalog has loaded. */
-  openRouterReasoning?: OpenRouterReasoning
-): {
-  settingKey: EffortSettingKey
+export function getComposerEffortChoices(providerId: string, model: Model | null): {
+  settingKey: 'thinking_budget_tokens' | 'reasoning'
   choices: ComposerEffortChoice[]
 } | undefined {
   if (!model) return undefined
   const id = model.id.toLowerCase()
-  let settingKey: EffortSettingKey = 'reasoning'
+  let settingKey: 'thinking_budget_tokens' | 'reasoning' = 'reasoning'
   let values: string[]
-  if (providerId === OPENROUTER_PROVIDER) {
-    // OpenRouter fronts every family, so the levels come from its catalog
-    // rather than from a model-name guess.
-    settingKey = OPENROUTER_EFFORT_SETTING_KEY
-    values = openRouterEffortChoices(openRouterReasoning)
-  } else if (providerId === 'openai') {
+  if (providerId === 'openai') {
     if (!/^(o[134](?:-|$)|gpt-5(?:[.-]|$))/.test(id)) return undefined
     settingKey = 'thinking_budget_tokens'
     // Pro variants do not accept low/medium; o1-mini predates effort controls.
@@ -99,7 +82,7 @@ export function getComposerEffortChoices(
     settingKey,
     choices: values.map((value) => ({
       value,
-      label: EFFORT_FALLBACK_LABELS[value] ?? value[0].toUpperCase() + value.slice(1),
+      label: value === 'xhigh' ? 'XHigh' : value[0].toUpperCase() + value.slice(1),
     })),
   }
 }
@@ -235,17 +218,7 @@ export default function ComposerModelPicker({
     return Number(local(b.provider)) - Number(local(a.provider)) || getProviderTitle(a.provider).localeCompare(getProviderTitle(b.provider))
   })
   const provider = getProviderByName(selectedProvider)
-  const [openRouterCatalog, setOpenRouterCatalog] = useState<Map<string, OpenRouterReasoning>>()
-  const openRouterBaseUrl = selectedProvider === OPENROUTER_PROVIDER ? provider?.base_url : undefined
-  useEffect(() => {
-    if (selectedProvider !== OPENROUTER_PROVIDER) return
-    let cancelled = false
-    loadOpenRouterReasoning(serviceHub.providers().fetch(), openRouterBaseUrl || undefined)
-      .then((catalog) => { if (!cancelled) setOpenRouterCatalog(catalog) })
-      .catch((error) => console.debug('Failed to load OpenRouter reasoning metadata:', error))
-    return () => { cancelled = true }
-  }, [selectedProvider, openRouterBaseUrl, serviceHub])
-  const effort = getComposerEffortChoices(selectedProvider, selectedModel, selectedModel ? openRouterCatalog?.get(selectedModel.id) : undefined)
+  const effort = getComposerEffortChoices(selectedProvider, selectedModel)
   const rawValue = effort && selectedModel?.settings?.[effort.settingKey]?.controller_props?.value
   const activeChoice = effort?.choices.find((c) => c.value === rawValue)
   const localReasoning = selectedProvider === 'llamacpp' && supportsLocalReasoning(selectedModel)

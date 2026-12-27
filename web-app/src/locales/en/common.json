@@ -866,10 +866,7 @@
       "medium": "Medium",
       "high": "High",
       "xhigh": "Very high",
-      "unlimited": "Unlimited",
-      "max": "Max",
-      "minimal": "Minimal",
-      "none": "Off"
+      "unlimited": "Unlimited"
     }
   },
   "homeMode": {
