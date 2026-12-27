@@ -18,6 +18,7 @@ import { LlamacppDiagnostics } from '@/containers/LlamacppDiagnostics'
 import { isEngineWorkInFlight } from '@/containers/dialogs/llamacppRouterError'
 import { DialogDeleteModel } from '@/containers/dialogs/DeleteModel'
 import { DialogDeleteAllModels } from '@/containers/dialogs/DeleteAllModels'
+import { DialogClearModels } from '@/containers/dialogs/ClearModels'
 import { FavoriteModelAction } from '@/containers/FavoriteModelAction'
 import { route } from '@/constants/routes'
 import DeleteProvider from '@/containers/dialogs/DeleteProvider'
@@ -1075,6 +1076,16 @@ function ProviderDetail() {
                               />
                             )}
                           </Button>
+                          <DialogClearModels
+                            provider={provider}
+                            // An empty list would otherwise trigger the
+                            // automatic catalog fetch and refill it at once.
+                            onClear={() =>
+                              autoCatalogAttempted.current.add(
+                                provider.provider
+                              )
+                            }
+                          />
                           <DialogAddModel provider={provider} />
                         </>
                       )}

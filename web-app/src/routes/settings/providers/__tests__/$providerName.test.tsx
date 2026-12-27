@@ -258,6 +258,10 @@ vi.mock('@/containers/dialogs/DeleteModel', () => ({
   DialogDeleteModel: ({ modelId }: any) => <div data-testid={`del-${modelId}`} />,
 }))
 
+vi.mock('@/containers/dialogs/ClearModels', () => ({
+  DialogClearModels: () => <div data-testid="clear-models" />,
+}))
+
 vi.mock('@/containers/FavoriteModelAction', () => ({
   FavoriteModelAction: ({ model }: any) => <div data-testid={`fav-${model.id}`} />,
 }))

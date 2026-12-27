@@ -78,6 +78,13 @@
     "success": "Deleted {{count}} model(s).",
     "partialFailure": "Failed to delete {{count}} model(s). See console for details."
   },
+  "clearModels": {
+    "button": "Clear model list",
+    "title": "Clear model list?",
+    "description": "This removes all {{count}} model(s) from this provider's list in Jan. Nothing is deleted on the provider's side; use the refresh button to fetch the current models again.",
+    "confirm": "Clear {{count}} model(s)",
+    "success": "Removed {{count}} model(s) from the list."
+  },
   "deleteProvider": {
     "title": "Delete Provider",
     "description": "Delete this provider and all its models. This action cannot be undone.",
