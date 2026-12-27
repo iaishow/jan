@@ -50,7 +50,7 @@ export const DialogClearModels = ({
     // in on the next launch.
     addDeletedModels(ids)
     updateProvider(provider.provider, { models: [] })
-    toast.success(t('providers:clearModels.title'), {
+    toast.success(t('providers:clearModels.button'), {
       id: `clear-models-${provider.provider}`,
       description: t('providers:clearModels.success', { count: ids.length }),
     })
