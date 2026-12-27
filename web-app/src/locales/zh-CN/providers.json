@@ -33,6 +33,13 @@
     "cancel": "取消",
     "delete": "删除"
   },
+  "clearModels": {
+    "button": "清空模型列表",
+    "title": "清空模型列表？",
+    "description": "这将从 Jan 中移除此提供商列表里的全部 {{count}} 个模型。提供商一侧不会删除任何内容；之后可点击刷新按钮重新获取当前可用的模型。",
+    "confirm": "清空 {{count}} 个模型",
+    "success": "已从列表中移除 {{count}} 个模型。"
+  },
   "deleteProvider": {
     "title": "删除提供商",
     "description": "删除此提供商及其所有模型。此操作无法撤销。",
