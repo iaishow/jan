@@ -118,6 +118,27 @@ describe('buildReasoningProviderOptions', () => {
     })
   })
 
+  describe('openrouter', () => {
+    const effort = (value: string) =>
+      modelWith({ reasoning_effort: { controller_props: { value } } } as never)
+
+    it('sends the chosen effort in the unified reasoning object', () => {
+      expect(buildReasoningProviderOptions('openrouter', effort('xhigh'))).toEqual({
+        openrouter: { reasoning: { effort: 'xhigh' } },
+      })
+    })
+
+    it('sends a plain switch for models without levels', () => {
+      expect(buildReasoningProviderOptions('openrouter', effort('off'))).toEqual({
+        openrouter: { reasoning: { enabled: false } },
+      })
+    })
+
+    it('leaves the model default alone when nothing is chosen', () => {
+      expect(buildReasoningProviderOptions('openrouter', modelWith({}))).toBeUndefined()
+    })
+  })
+
   describe('openai', () => {
     it('maps each concrete budget level to a reasoning effort', () => {
       const cases: Array<[string, string]> = [
