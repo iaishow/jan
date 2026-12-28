@@ -26,6 +26,7 @@ import { route } from '@/constants/routes'
 import DeleteProvider from '@/containers/dialogs/DeleteProvider'
 import { useServiceHub } from '@/hooks/useServiceHub'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { SecretInput } from '@/components/ui/secret-input'
 import { Switch } from '@/components/ui/switch'
 import {
@@ -97,6 +98,7 @@ function ProviderDetail() {
   const [loadingModels, setLoadingModels] = useState<string[]>([])
   const [refreshingModels, setRefreshingModels] = useState(false)
   const [importingModel, setImportingModel] = useState<string | null>(null)
+  const [modelFilter, setModelFilter] = useState('')
   const [apiKeysDraft, setApiKeysDraft] = useState('')
   const [baseUrlDraft, setBaseUrlDraft] = useState('')
   const [showAdvancedApiKeys, setShowAdvancedApiKeys] = useState(false)
@@ -131,6 +133,19 @@ function ProviderDetail() {
         : allModels,
     [isLlamacpp, allModels]
   )
+  // OpenRouter lists hundreds of models, so its list can be narrowed by name.
+  const canFilterModels =
+    provider?.provider === OPENROUTER_PROVIDER && allModels.length > 0
+  const visibleModels = useMemo(() => {
+    const words = canFilterModels
+      ? modelFilter.toLowerCase().split(/\s+/).filter(Boolean)
+      : []
+    if (!words.length) return chatModels
+    return chatModels.filter((model) => {
+      const name = `${model.id} ${getModelDisplayName(model)}`.toLowerCase()
+      return words.every((word) => name.includes(word))
+    })
+  }, [canFilterModels, chatModels, modelFilter])
   const defaultEmbeddingModelId = useDefaultEmbeddingModel((s) =>
     isLlamacpp ? s.getDefault('llamacpp') : undefined
   )
@@ -1050,10 +1065,20 @@ function ProviderDetail() {
               {/* Models */}
               <Card
                 header={
-                  <div className="flex items-center justify-between mb-4">
-                    <h1 className="text-foreground font-medium text-base">
+                  <div className="flex items-center justify-between gap-3 mb-4">
+                    <h1 className="text-foreground font-medium text-base shrink-0">
                       {t('providers:models')}
                     </h1>
+                    {canFilterModels && (
+                      <Input
+                        type="search"
+                        value={modelFilter}
+                        onChange={(e) => setModelFilter(e.target.value)}
+                        placeholder={t('providers:filterModels')}
+                        aria-label={t('providers:filterModels')}
+                        className="h-8 max-w-72 mr-auto"
+                      />
+                    )}
                     <div className="flex items-center gap-2">
                       {provider &&
                         !extensionSource &&
@@ -1149,11 +1174,16 @@ function ProviderDetail() {
                       <span className="h-0.5 flex-1 rounded-full bg-main-view-fg/15" />
                     </div>
                   )}
-                  {(isLlamacpp ? chatModels : allModels).map((model, modelIndex) => {
+                  {visibleModels.length === 0 && modelFilter && canFilterModels && (
+                    <p className="text-muted-foreground text-sm">
+                      {t('providers:noModelMatchesFilter')}
+                    </p>
+                  )}
+                  {visibleModels.map((model) => {
                     const capabilities = model.capabilities || []
                     return (
                       <CardItem
-                        key={modelIndex}
+                        key={model.id}
                         description={
                           provider?.provider === OPENROUTER_PROVIDER ? (
                             <OpenRouterModelMeta

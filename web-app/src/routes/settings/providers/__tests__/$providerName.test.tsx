@@ -457,6 +457,43 @@ describe('ProviderDetail route', () => {
       expect(screen.getByTestId('add-model')).toBeInTheDocument()
     })
 
+    describe('model filter', () => {
+      const box = () => screen.queryByRole('searchbox')
+      const shown = () =>
+        screen.queryAllByTestId(/^edit-/).map((el) => el.dataset.testid)
+
+      it('narrows the OpenRouter list by every word typed, in any case', () => {
+        h.providerMap.openrouter = {
+          ...h.openaiProvider,
+          provider: 'openrouter',
+          models: ['openai/gpt-5', 'openai/gpt-oss-120b', 'qwen/qwen3'].map(
+            (id) => ({ id, capabilities: [] })
+          ),
+        }
+        h.params.providerName = 'openrouter'
+        renderComponent()
+        expect(shown()).toHaveLength(3)
+
+        fireEvent.change(box()!, { target: { value: ' OSS  openai' } })
+        expect(shown()).toEqual(['edit-openai/gpt-oss-120b'])
+
+        fireEvent.change(box()!, { target: { value: 'nothing-like-it' } })
+        expect(shown()).toEqual([])
+        expect(
+          screen.getByText('providers:noModelMatchesFilter')
+        ).toBeInTheDocument()
+
+        fireEvent.change(box()!, { target: { value: '' } })
+        expect(shown()).toHaveLength(3)
+        delete h.providerMap.openrouter
+      })
+
+      it('is not offered for other providers', () => {
+        renderComponent()
+        expect(box()).not.toBeInTheDocument()
+      })
+    })
+
     it('hides favorite action for predefined provider with no api key', () => {
       h.openaiProvider.api_key = ''
       h.openaiProvider.api_key_fallbacks = []

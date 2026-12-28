@@ -40,6 +40,8 @@
     "confirm": "清空 {{count}} 個模型",
     "success": "已從清單中移除 {{count}} 個模型。"
   },
+  "filterModels": "依名稱篩選",
+  "noModelMatchesFilter": "沒有符合的模型",
   "openrouterMeta": {
     "input": "輸入 {{price}}/M",
     "output": "輸出 {{price}}/M",
