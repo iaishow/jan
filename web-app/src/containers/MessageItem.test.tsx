@@ -274,3 +274,32 @@ describe('citations from extension tools', () => {
     expect(container.querySelector('img')).toBeNull()
   })
 })
+
+describe('the model a reply names', () => {
+  const show = (metadata?: Record<string, unknown>, status = 'ready') =>
+    render(
+      <MessageItem
+        message={
+          {
+            id: 'r1',
+            role: 'assistant',
+            parts: [{ type: 'text', text: 'hi' }],
+            metadata,
+          } as UIMessage
+        }
+        isFirstMessage={false}
+        isLastMessage={true}
+        status={status as 'ready' | 'streaming'}
+      />
+    )
+
+  it('is shown for a finished reply, and for one stopped before any stats', () => {
+    show({ modelId: 'openai/gpt-5', stopped: true })
+    expect(screen.getByTestId('message-model')).toHaveTextContent('openai/gpt-5')
+  })
+
+  it('is absent on a reply stored without one', () => {
+    show({})
+    expect(screen.queryByTestId('message-model')).not.toBeInTheDocument()
+  })
+})

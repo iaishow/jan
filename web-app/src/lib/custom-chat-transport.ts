@@ -1792,7 +1792,7 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     const author =
       continueContent?.extensionAuthor ?? provider.source?.extensionId
     const stepMetadata = createStepMetadata(
-      author ? extensionAuthorMetadata(author) : undefined,
+      { modelId, ...(author ? extensionAuthorMetadata(author) : {}) },
       reportsUsdCost(provider)
         ? { soFar: continueContent?.cost ?? costSoFar(options.messages) }
         : undefined

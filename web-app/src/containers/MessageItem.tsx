@@ -43,6 +43,7 @@ import { PING_OPEN, PING_CLOSE, isSystemNotice } from '@/lib/coworkPing'
 import { EditMessageDialog } from '@/containers/dialogs/EditMessageDialog'
 import { DeleteMessageDialog } from '@/containers/dialogs/DeleteMessageDialog'
 import TokenSpeedIndicator from '@/containers/TokenSpeedIndicator'
+import { modelIdOf } from '@/lib/stepMetadata'
 import { extractFilesFromPrompt, FileMetadata } from '@/lib/fileMetadata'
 import { Button } from '@/components/ui/button'
 import { PromptProgress } from '@/components/PromptProgress'
@@ -167,6 +168,7 @@ export const MessageItem = memo(
     }, [onContinue, message.id])
 
     const isStopped = metadata?.stopped === true
+    const writtenBy = modelIdOf(metadata)
     // Continue extends partial text; a turn stopped before it wrote any (a tool
     // call was all it had) has nothing to resume, so offering it would do
     // nothing.
@@ -928,7 +930,7 @@ export const MessageItem = memo(
 
             <div
               className={cn(
-                'flex items-center gap-4',
+                'flex min-w-0 items-center gap-4',
                 hoverReveal
               )}
             >
@@ -942,6 +944,15 @@ export const MessageItem = memo(
                 </time>
               )}
               <TokenSpeedIndicator streaming={isStreaming} metadata={metadata} />
+              {!isStreaming && writtenBy && (
+                <span
+                  data-testid="message-model"
+                  className="min-w-0 truncate text-sm"
+                  title={writtenBy}
+                >
+                  {writtenBy}
+                </span>
+              )}
             </div>
           </div>
         )}
