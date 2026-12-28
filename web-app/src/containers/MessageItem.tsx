@@ -1,5 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { memo, useState, useCallback, useEffect, useMemo } from 'react'
+import {
+  memo,
+  useState,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from 'react'
+import { useScrollAnchor } from '@/components/ai-elements/conversation'
 import type { UIMessage, ChatStatus } from 'ai'
 import { RenderMarkdown } from './RenderMarkdown'
 import { cn } from '@/lib/utils'
@@ -94,6 +103,57 @@ export type MessageItemProps = {
 // Dialog triggers swap data-slot to "dialog-trigger", hence both.
 const FOOTER_ICON_BUTTONS =
   '[&_:is([data-slot=button],[data-slot=dialog-trigger])]:size-7 [&_:is([data-slot=button],[data-slot=dialog-trigger]):focus-visible]:ring-1 [&_:is([data-slot=button],[data-slot=dialog-trigger]):focus-visible]:ring-neutral-500 [&_:is([data-slot=button],[data-slot=dialog-trigger]):focus-visible]:bg-accent [&_:is([data-slot=button],[data-slot=dialog-trigger]):focus-visible]:text-accent-foreground'
+
+/** The `< 2/5 >` control. It stays put on screen while the reply above it is
+ * swapped for one of another height, so it can be clicked repeatedly. */
+function VersionNav({
+  index,
+  count,
+  onSwitch,
+}: {
+  index: number
+  count: number
+  onSwitch: (dir: -1 | 1) => void
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const { hold, restore } = useScrollAnchor()
+  // The other version is another message, so its control mounts anew.
+  useLayoutEffect(() => restore(ref.current), [restore])
+  const go = (dir: -1 | 1) => {
+    hold(ref.current)
+    onSwitch(dir)
+  }
+  return (
+    <div
+      ref={ref}
+      className="flex items-center gap-0.5 text-muted-foreground"
+    >
+      <button
+        type="button"
+        data-testid="message-version-prev"
+        className="hover:text-foreground disabled:opacity-40"
+        disabled={index <= 1}
+        onClick={() => go(-1)}
+        title="Previous version"
+      >
+        <IconChevronLeft size={14} />
+      </button>
+      <span data-testid="message-version-counter" className="tabular-nums">
+        {index}/{count}
+      </span>
+      <button
+        type="button"
+        data-testid="message-version-next"
+        className="hover:text-foreground disabled:opacity-40"
+        disabled={index >= count}
+        onClick={() => go(1)}
+        title="Next version"
+      >
+        <IconChevronRight size={14} />
+      </button>
+    </div>
+  )
+}
 
 export const MessageItem = memo(
   ({
@@ -616,31 +676,11 @@ export const MessageItem = memo(
 
     const versionNav =
       versionInfo && versionInfo.count > 1 && onSwitchVersion ? (
-        <div className="flex items-center gap-0.5 text-muted-foreground">
-          <button
-            type="button"
-            data-testid="message-version-prev"
-            className="hover:text-foreground disabled:opacity-40"
-            disabled={versionInfo.index <= 1}
-            onClick={() => onSwitchVersion(message.id, -1)}
-            title="Previous version"
-          >
-            <IconChevronLeft size={14} />
-          </button>
-          <span data-testid="message-version-counter" className="tabular-nums">
-            {versionInfo.index}/{versionInfo.count}
-          </span>
-          <button
-            type="button"
-            data-testid="message-version-next"
-            className="hover:text-foreground disabled:opacity-40"
-            disabled={versionInfo.index >= versionInfo.count}
-            onClick={() => onSwitchVersion(message.id, 1)}
-            title="Next version"
-          >
-            <IconChevronRight size={14} />
-          </button>
-        </div>
+        <VersionNav
+          index={versionInfo.index}
+          count={versionInfo.count}
+          onSwitch={(dir) => onSwitchVersion(message.id, dir)}
+        />
       ) : null
 
     // A note the run folded into the conversation, not something either party
