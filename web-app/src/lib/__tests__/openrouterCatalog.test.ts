@@ -3,9 +3,10 @@ import {
   formatOpenRouterContext,
   formatOpenRouterPrice,
   loadOpenRouterModelInfo,
-  loadOpenRouterProviderCount,
+  loadOpenRouterProviderStats,
   parseOpenRouterModelInfo,
   resetOpenRouterCatalogCache,
+  summarizeOpenRouterEndpoints,
 } from '../openrouterCatalog'
 
 const rows = [
@@ -48,6 +49,50 @@ describe('formatting', () => {
   })
 })
 
+describe('summarizeOpenRouterEndpoints', () => {
+  const endpoint = (provider_name: string, input: number, output: number, service_tier: string | null = null) => ({
+    provider_name, service_tier, pricing: { prompt: String(input / 1e6), completion: String(output / 1e6) },
+  })
+
+  it('weights providers equally however many endpoints they list', () => {
+    const stats = summarizeOpenRouterEndpoints([
+      endpoint('A', 1, 2), endpoint('A', 1, 2), endpoint('A', 1, 2), endpoint('B', 3, 6),
+    ])
+    expect(stats.count).toBe(2)
+    expect(stats.averageInputPerMillion).toBeCloseTo(2)
+    expect(stats.averageOutputPerMillion).toBeCloseTo(4)
+  })
+  it('ignores opt-in tiers unless a provider has nothing else', () => {
+    const stats = summarizeOpenRouterEndpoints([
+      endpoint('A', 2, 4), endpoint('A', 1, 2, 'flex'), endpoint('A', 9, 9, 'priority'), endpoint('B', 4, 8, 'flex'),
+    ])
+    expect(stats.averageInputPerMillion).toBeCloseTo(3)
+    expect(stats.averageOutputPerMillion).toBeCloseTo(6)
+  })
+  const priced = (...prices: number[]) =>
+    summarizeOpenRouterEndpoints(prices.map((price, i) => endpoint(`P${i}`, price, price)))
+
+  it('drops an isolated extreme price on either side', () => {
+    const stats = priced(0.1, 1, 1, 1.2, 0.8, 9)
+    expect(stats.excluded).toEqual(['P0', 'P5'])
+    expect(stats.count).toBe(6)
+    expect(stats.averageInputPerMillion).toBeCloseTo(1)
+  })
+  it('keeps a price tier shared by several providers', () => {
+    const stats = priced(0.1, 0.1, 1, 1, 1, 1)
+    expect(stats.excluded).toEqual([])
+    expect(stats.averageInputPerMillion).toBeCloseTo(0.7)
+  })
+  it('drops nothing with fewer than four providers', () => {
+    expect(priced(0.1, 1, 9).excluded).toEqual([])
+  })
+  it('has no average without endpoints', () => {
+    const none = { count: 0, excluded: [], averageInputPerMillion: undefined, averageOutputPerMillion: undefined }
+    expect(summarizeOpenRouterEndpoints([])).toEqual(none)
+    expect(summarizeOpenRouterEndpoints(undefined)).toEqual(none)
+  })
+})
+
 describe('loading', () => {
   it('loads the catalog once', async () => {
     const fetchImpl = vi.fn(async () => json({ data: rows })) as unknown as typeof fetch
@@ -60,17 +105,17 @@ describe('loading', () => {
     const fetchImpl = vi.fn(async () => json({ data: { endpoints: [
       { provider_name: 'DeepInfra' }, { provider_name: 'DeepInfra' }, { provider_name: 'StreamLake' },
     ] } })) as unknown as typeof fetch
-    expect(await loadOpenRouterProviderCount(fetchImpl, 'deepseek/deepseek-chat')).toBe(2)
-    expect(await loadOpenRouterProviderCount(fetchImpl, 'deepseek/deepseek-chat')).toBe(2)
+    expect(await loadOpenRouterProviderStats(fetchImpl, 'deepseek/deepseek-chat')).toMatchObject({ count: 2 })
+    expect(await loadOpenRouterProviderStats(fetchImpl, 'deepseek/deepseek-chat')).toMatchObject({ count: 2 })
     expect(fetchImpl).toHaveBeenCalledTimes(1)
     expect(fetchImpl).toHaveBeenCalledWith('https://openrouter.ai/api/v1/models/deepseek/deepseek-chat/endpoints')
   })
 
   it('retries a failed provider lookup', async () => {
     const failing = vi.fn(async () => json({}, 404)) as unknown as typeof fetch
-    await expect(loadOpenRouterProviderCount(failing, 'a/b')).rejects.toThrow()
+    await expect(loadOpenRouterProviderStats(failing, 'a/b')).rejects.toThrow()
     const ok = vi.fn(async () => json({ data: { endpoints: [{ provider_name: 'P' }] } })) as unknown as typeof fetch
-    expect(await loadOpenRouterProviderCount(ok, 'a/b')).toBe(1)
+    expect(await loadOpenRouterProviderStats(ok, 'a/b')).toMatchObject({ count: 1 })
   })
 
   it('runs at most four provider lookups at a time', async () => {
@@ -82,7 +127,7 @@ describe('loading', () => {
       active--
       return json({ data: { endpoints: [{ provider_name: 'P' }] } })
     }) as unknown as typeof fetch
-    await Promise.all(Array.from({ length: 12 }, (_, i) => loadOpenRouterProviderCount(fetchImpl, `a/m${i}`)))
+    await Promise.all(Array.from({ length: 12 }, (_, i) => loadOpenRouterProviderStats(fetchImpl, `a/m${i}`)))
     expect(fetchImpl).toHaveBeenCalledTimes(12)
     expect(peak).toBe(4)
   })

@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useServiceHub } from '@/hooks/useServiceHub'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import {
   formatOpenRouterContext,
   formatOpenRouterPrice,
   loadOpenRouterModelInfo,
-  loadOpenRouterProviderCount,
+  loadOpenRouterProviderStats,
   type OpenRouterModelInfo,
+  type OpenRouterProviderStats,
 } from '@/lib/openrouterCatalog'
 
 type OpenRouterModelMetaProps = {
@@ -14,10 +15,16 @@ type OpenRouterModelMetaProps = {
   baseUrl?: string
 }
 
+/** How long a row must stay on screen before its providers are looked up, so
+ * that scrolling past hundreds of rows does not request each of them. */
+const VISIBLE_DWELL_MS = 200
+
 /**
- * Price, context window and provider count for one OpenRouter model, read from
- * OpenRouter's catalog. Renders nothing until the catalog has loaded (or if it
- * cannot be reached), and says so when the model is not listed there.
+ * Price, context window, provider count and average provider price for one
+ * OpenRouter model. The first two come from the shared catalog; the provider
+ * figures cost a request per model, so they load only once the row is on
+ * screen. Renders nothing until the catalog has loaded (or if it cannot be
+ * reached), and says so when the model is not listed there.
  */
 export function OpenRouterModelMeta({
   modelId,
@@ -25,36 +32,58 @@ export function OpenRouterModelMeta({
 }: OpenRouterModelMetaProps) {
   const { t } = useTranslation()
   const serviceHub = useServiceHub()
+  const rowRef = useRef<HTMLSpanElement>(null)
   // undefined: catalog not loaded; null: loaded, model not listed.
   const [info, setInfo] = useState<OpenRouterModelInfo | null>()
-  const [providerCount, setProviderCount] = useState<number>()
+  const [stats, setStats] = useState<OpenRouterProviderStats>()
 
   useEffect(() => {
     let cancelled = false
     setInfo(undefined)
-    setProviderCount(undefined)
-    const fetchImpl = serviceHub.providers().fetch()
-    loadOpenRouterModelInfo(fetchImpl, baseUrl || undefined)
+    loadOpenRouterModelInfo(serviceHub.providers().fetch(), baseUrl || undefined)
       .then((catalog) => {
-        if (cancelled) return
-        const found = catalog.get(modelId) ?? null
-        setInfo(found)
-        if (!found) return
-        return loadOpenRouterProviderCount(
-          fetchImpl,
-          modelId,
-          baseUrl || undefined
-        ).then((count) => {
-          if (!cancelled) setProviderCount(count)
-        })
+        if (!cancelled) setInfo(catalog.get(modelId) ?? null)
       })
       .catch((error) =>
-        console.debug('Failed to load OpenRouter model details:', error)
+        console.debug('Failed to load OpenRouter catalog:', error)
       )
     return () => {
       cancelled = true
     }
   }, [modelId, baseUrl, serviceHub])
+
+  const listed = !!info
+  useEffect(() => {
+    setStats(undefined)
+    const row = rowRef.current
+    if (!listed || !row) return
+    let cancelled = false
+    let dwell: ReturnType<typeof setTimeout> | undefined
+    const observer = new IntersectionObserver((entries) => {
+      clearTimeout(dwell)
+      if (!entries[entries.length - 1]?.isIntersecting) return
+      dwell = setTimeout(() => {
+        observer.disconnect()
+        loadOpenRouterProviderStats(
+          serviceHub.providers().fetch(),
+          modelId,
+          baseUrl || undefined
+        )
+          .then((loaded) => {
+            if (!cancelled) setStats(loaded)
+          })
+          .catch((error) =>
+            console.debug('Failed to load OpenRouter providers:', error)
+          )
+      }, VISIBLE_DWELL_MS)
+    })
+    observer.observe(row)
+    return () => {
+      cancelled = true
+      clearTimeout(dwell)
+      observer.disconnect()
+    }
+  }, [listed, modelId, baseUrl, serviceHub])
 
   if (info === undefined) return null
   if (info === null) {
@@ -88,13 +117,33 @@ export function OpenRouterModelMeta({
     )
   }
   // Routers such as openrouter/auto list no endpoints of their own.
-  if (providerCount) {
-    parts.push(t('providers:openrouterMeta.providers', { count: providerCount }))
+  if (stats?.count) {
+    parts.push(t('providers:openrouterMeta.providers', { count: stats.count }))
+    if (
+      stats.averageInputPerMillion !== undefined &&
+      stats.averageOutputPerMillion !== undefined
+    ) {
+      parts.push(
+        t('providers:openrouterMeta.average', {
+          input: formatOpenRouterPrice(stats.averageInputPerMillion),
+          output: formatOpenRouterPrice(stats.averageOutputPerMillion),
+        })
+      )
+    }
   }
-  if (!parts.length) return null
 
   return (
-    <span className="text-xs text-muted-foreground tabular-nums">
+    <span
+      ref={rowRef}
+      title={
+        stats?.excluded.length
+          ? t('providers:openrouterMeta.excluded', {
+              names: stats.excluded.join(', '),
+            })
+          : undefined
+      }
+      className="text-xs text-muted-foreground tabular-nums"
+    >
       {parts.join(' · ')}
     </span>
   )

@@ -83,8 +83,8 @@ export function loadOpenRouterModelInfo(
   return infoCache
 }
 
-// The provider count is one request per model, so a long list is fetched a few
-// at a time rather than all at once.
+// Provider stats are one request per model, so they are fetched a few at a time
+// rather than all at once.
 const MAX_PARALLEL_ENDPOINT_REQUESTS = 4
 let running = 0
 const waiting: Array<() => void> = []
@@ -102,15 +102,117 @@ async function limited<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-const providerCountCache = new Map<string, Promise<number>>()
+export type OpenRouterProviderStats = {
+  /** Distinct upstream providers serving the model. */
+  count: number
+  /** Providers left out of the averages because their price is an outlier. */
+  excluded: string[]
+  /** Mean USD per million input tokens, every provider weighted equally. */
+  averageInputPerMillion?: number
+  /** Mean USD per million output tokens, every provider weighted equally. */
+  averageOutputPerMillion?: number
+}
 
-/** How many distinct upstream providers serve `modelId` on OpenRouter. */
-export function loadOpenRouterProviderCount(
+type EndpointRow = {
+  provider_name?: unknown
+  service_tier?: unknown
+  pricing?: { prompt?: unknown; completion?: unknown } | null
+}
+
+const mean = (values: number[]): number | undefined =>
+  values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : undefined
+
+type ProviderPrice = { name: string; input: number; output: number }
+
+/** Fewer providers than this give no market price to call one an outlier of. */
+const MIN_PROVIDERS_FOR_OUTLIERS = 4
+/** Outlier: below half, or above double, the median price. */
+const OUTLIER_RATIO = 2
+/** Beyond this share on one side they are a price tier, not outliers. */
+const MAX_OUTLIER_SHARE = 0.2
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+/**
+ * Names of the isolated providers priced far from the rest, much as judges'
+ * extreme scores are dropped. Distance is measured from the median, since the
+ * mean is itself dragged along by the outliers being looked for, on a price
+ * blended 3:1 because chats read far more tokens than they write.
+ */
+function findPriceOutliers(prices: ProviderPrice[]): string[] {
+  if (prices.length < MIN_PROVIDERS_FOR_OUTLIERS) return []
+  const blended = (p: ProviderPrice) => (3 * p.input + p.output) / 4
+  const market = median(prices.map(blended))
+  const limit = Math.max(1, Math.floor(prices.length * MAX_OUTLIER_SHARE))
+  const low = prices.filter((p) => blended(p) < market / OUTLIER_RATIO)
+  const high = prices.filter((p) => blended(p) > market * OUTLIER_RATIO)
+  return [low, high]
+    .filter((side) => side.length <= limit)
+    .flat()
+    .map((p) => p.name)
+}
+
+/**
+ * Summarizes a model's endpoint listing. One provider can list several
+ * endpoints (regions, quantizations), so prices are averaged within each
+ * provider first; otherwise whoever lists the most endpoints would dominate.
+ * Endpoints with a `service_tier` (flex, priority) are opt-in discounts or
+ * surcharges, not what an ordinary request pays, so they are left out unless a
+ * provider offers nothing else. Isolated price outliers are left out too.
+ */
+export function summarizeOpenRouterEndpoints(
+  endpoints: unknown
+): OpenRouterProviderStats {
+  const byProvider = new Map<string, EndpointRow[]>()
+  if (Array.isArray(endpoints)) {
+    endpoints.forEach((raw) => {
+      const row = raw as EndpointRow | null
+      if (typeof row?.provider_name !== 'string') return
+      const rows = byProvider.get(row.provider_name)
+      if (rows) rows.push(row)
+      else byProvider.set(row.provider_name, [row])
+    })
+  }
+  const prices: ProviderPrice[] = []
+  for (const [name, rows] of byProvider) {
+    const standard = rows.filter((row) => !row.service_tier)
+    const price = (key: 'prompt' | 'completion') =>
+      mean(
+        (standard.length ? standard : rows)
+          .map((row) => perMillion(row.pricing?.[key]))
+          .filter((value): value is number => value !== undefined)
+      )
+    const input = price('prompt')
+    const output = price('completion')
+    if (input !== undefined && output !== undefined) {
+      prices.push({ name, input, output })
+    }
+  }
+  const excluded = findPriceOutliers(prices)
+  const kept = prices.filter((p) => !excluded.includes(p.name))
+  return {
+    count: byProvider.size,
+    excluded,
+    averageInputPerMillion: mean(kept.map((p) => p.input)),
+    averageOutputPerMillion: mean(kept.map((p) => p.output)),
+  }
+}
+
+const providerStatsCache = new Map<string, Promise<OpenRouterProviderStats>>()
+
+/** Provider count and average price for `modelId`; one request per model. */
+export function loadOpenRouterProviderStats(
   fetchImpl: typeof fetch,
   modelId: string,
   baseUrl = DEFAULT_BASE_URL
-): Promise<number> {
-  let pending = providerCountCache.get(modelId)
+): Promise<OpenRouterProviderStats> {
+  let pending = providerStatsCache.get(modelId)
   if (!pending) {
     pending = limited(async () => {
       const path = modelId.split('/').map(encodeURIComponent).join('/')
@@ -123,19 +225,10 @@ export function loadOpenRouterProviderCount(
       const body = (await response.json()) as {
         data?: { endpoints?: unknown }
       }
-      const endpoints = Array.isArray(body?.data?.endpoints)
-        ? (body.data.endpoints as Array<{ provider_name?: unknown }>)
-        : []
-      // One provider can list several endpoints (regions, quantizations).
-      const named = new Set(
-        endpoints
-          .map((e) => e?.provider_name)
-          .filter((name): name is string => typeof name === 'string')
-      )
-      return named.size || endpoints.length
+      return summarizeOpenRouterEndpoints(body?.data?.endpoints)
     })
-    providerCountCache.set(modelId, pending)
-    pending.catch(() => providerCountCache.delete(modelId))
+    providerStatsCache.set(modelId, pending)
+    pending.catch(() => providerStatsCache.delete(modelId))
   }
   return pending
 }
@@ -158,5 +251,5 @@ export function formatOpenRouterContext(tokens: number): string {
 export function resetOpenRouterCatalogCache(): void {
   rowsCache = undefined
   infoCache = undefined
-  providerCountCache.clear()
+  providerStatsCache.clear()
 }
