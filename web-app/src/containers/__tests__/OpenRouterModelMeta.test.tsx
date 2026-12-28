@@ -55,6 +55,20 @@ describe('OpenRouterModelMeta', () => {
     expect(screen.getByText('input($1) · output($2) · context(1K) · providers(2) · average($2,$4)')).toBeInTheDocument()
   })
 
+  it('names the providers left out of the average', async () => {
+    const catalog = h.fetch.getMockImplementation()!
+    h.fetch.mockImplementation(async (url: string) => url.endsWith('/endpoints')
+      ? new Response(JSON.stringify({ data: { endpoints: ['1', '1', '1', '50'].map((price, i) => ({
+          provider_name: `P${i}`, pricing: { prompt: `${price}e-6`, completion: `${price}e-6` },
+        })) } }))
+      : catalog(url))
+    render(<OpenRouterModelMeta modelId="a/b" />)
+    await flush()
+    act(() => notify[0](true))
+    await flush(300)
+    expect(screen.getByTitle('excluded(P3)')).toHaveTextContent('providers(4) · average($1,$1)')
+  })
+
   it('skips rows that are only scrolled past', async () => {
     render(<OpenRouterModelMeta modelId="a/b" />)
     await flush()

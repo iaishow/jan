@@ -135,6 +135,13 @@ export function OpenRouterModelMeta({
   return (
     <span
       ref={rowRef}
+      title={
+        stats?.excluded.length
+          ? t('providers:openrouterMeta.excluded', {
+              names: stats.excluded.join(', '),
+            })
+          : undefined
+      }
       className="text-xs text-muted-foreground tabular-nums"
     >
       {parts.join(' · ')}

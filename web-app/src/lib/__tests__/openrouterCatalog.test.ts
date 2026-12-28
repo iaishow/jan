@@ -69,8 +69,25 @@ describe('summarizeOpenRouterEndpoints', () => {
     expect(stats.averageInputPerMillion).toBeCloseTo(3)
     expect(stats.averageOutputPerMillion).toBeCloseTo(6)
   })
+  const priced = (...prices: number[]) =>
+    summarizeOpenRouterEndpoints(prices.map((price, i) => endpoint(`P${i}`, price, price)))
+
+  it('drops an isolated extreme price on either side', () => {
+    const stats = priced(0.1, 1, 1, 1.2, 0.8, 9)
+    expect(stats.excluded).toEqual(['P0', 'P5'])
+    expect(stats.count).toBe(6)
+    expect(stats.averageInputPerMillion).toBeCloseTo(1)
+  })
+  it('keeps a price tier shared by several providers', () => {
+    const stats = priced(0.1, 0.1, 1, 1, 1, 1)
+    expect(stats.excluded).toEqual([])
+    expect(stats.averageInputPerMillion).toBeCloseTo(0.7)
+  })
+  it('drops nothing with fewer than four providers', () => {
+    expect(priced(0.1, 1, 9).excluded).toEqual([])
+  })
   it('has no average without endpoints', () => {
-    const none = { count: 0, averageInputPerMillion: undefined, averageOutputPerMillion: undefined }
+    const none = { count: 0, excluded: [], averageInputPerMillion: undefined, averageOutputPerMillion: undefined }
     expect(summarizeOpenRouterEndpoints([])).toEqual(none)
     expect(summarizeOpenRouterEndpoints(undefined)).toEqual(none)
   })

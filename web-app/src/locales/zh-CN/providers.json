@@ -46,6 +46,7 @@
     "context": "上下文 {{size}}",
     "providers": "{{count}} 个提供商",
     "average": "均价 输入 {{input}}/M 输出 {{output}}/M",
+    "excluded": "均价已剔除价格异常的提供商：{{names}}",
     "notInCatalog": "OpenRouter 的模型列表中没有此模型"
   },
   "deleteProvider": {

@@ -105,6 +105,8 @@ async function limited<T>(task: () => Promise<T>): Promise<T> {
 export type OpenRouterProviderStats = {
   /** Distinct upstream providers serving the model. */
   count: number
+  /** Providers left out of the averages because their price is an outlier. */
+  excluded: string[]
   /** Mean USD per million input tokens, every provider weighted equally. */
   averageInputPerMillion?: number
   /** Mean USD per million output tokens, every provider weighted equally. */
@@ -122,13 +124,47 @@ const mean = (values: number[]): number | undefined =>
     ? values.reduce((sum, value) => sum + value, 0) / values.length
     : undefined
 
+type ProviderPrice = { name: string; input: number; output: number }
+
+/** Fewer providers than this give no market price to call one an outlier of. */
+const MIN_PROVIDERS_FOR_OUTLIERS = 4
+/** Outlier: below half, or above double, the median price. */
+const OUTLIER_RATIO = 2
+/** Beyond this share on one side they are a price tier, not outliers. */
+const MAX_OUTLIER_SHARE = 0.2
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const mid = Math.floor(sorted.length / 2)
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+}
+
+/**
+ * Names of the isolated providers priced far from the rest, much as judges'
+ * extreme scores are dropped. Distance is measured from the median, since the
+ * mean is itself dragged along by the outliers being looked for, on a price
+ * blended 3:1 because chats read far more tokens than they write.
+ */
+function findPriceOutliers(prices: ProviderPrice[]): string[] {
+  if (prices.length < MIN_PROVIDERS_FOR_OUTLIERS) return []
+  const blended = (p: ProviderPrice) => (3 * p.input + p.output) / 4
+  const market = median(prices.map(blended))
+  const limit = Math.max(1, Math.floor(prices.length * MAX_OUTLIER_SHARE))
+  const low = prices.filter((p) => blended(p) < market / OUTLIER_RATIO)
+  const high = prices.filter((p) => blended(p) > market * OUTLIER_RATIO)
+  return [low, high]
+    .filter((side) => side.length <= limit)
+    .flat()
+    .map((p) => p.name)
+}
+
 /**
  * Summarizes a model's endpoint listing. One provider can list several
  * endpoints (regions, quantizations), so prices are averaged within each
  * provider first; otherwise whoever lists the most endpoints would dominate.
  * Endpoints with a `service_tier` (flex, priority) are opt-in discounts or
  * surcharges, not what an ordinary request pays, so they are left out unless a
- * provider offers nothing else.
+ * provider offers nothing else. Isolated price outliers are left out too.
  */
 export function summarizeOpenRouterEndpoints(
   endpoints: unknown
@@ -143,23 +179,28 @@ export function summarizeOpenRouterEndpoints(
       else byProvider.set(row.provider_name, [row])
     })
   }
-  const average = (key: 'prompt' | 'completion') =>
-    mean(
-      [...byProvider.values()]
-        .map((rows) => {
-          const standard = rows.filter((row) => !row.service_tier)
-          return mean(
-            (standard.length ? standard : rows)
-              .map((row) => perMillion(row.pricing?.[key]))
-              .filter((price): price is number => price !== undefined)
-          )
-        })
-        .filter((price): price is number => price !== undefined)
-    )
+  const prices: ProviderPrice[] = []
+  for (const [name, rows] of byProvider) {
+    const standard = rows.filter((row) => !row.service_tier)
+    const price = (key: 'prompt' | 'completion') =>
+      mean(
+        (standard.length ? standard : rows)
+          .map((row) => perMillion(row.pricing?.[key]))
+          .filter((value): value is number => value !== undefined)
+      )
+    const input = price('prompt')
+    const output = price('completion')
+    if (input !== undefined && output !== undefined) {
+      prices.push({ name, input, output })
+    }
+  }
+  const excluded = findPriceOutliers(prices)
+  const kept = prices.filter((p) => !excluded.includes(p.name))
   return {
     count: byProvider.size,
-    averageInputPerMillion: average('prompt'),
-    averageOutputPerMillion: average('completion'),
+    excluded,
+    averageInputPerMillion: mean(kept.map((p) => p.input)),
+    averageOutputPerMillion: mean(kept.map((p) => p.output)),
   }
 }
 
