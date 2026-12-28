@@ -930,13 +930,22 @@ export const MessageItem = memo(
 
             <div
               className={cn(
-                'flex min-w-0 items-center gap-4',
+                'flex min-w-0 items-center gap-4 whitespace-nowrap',
                 hoverReveal
               )}
             >
+              {!isStreaming && writtenBy && (
+                <span
+                  data-testid="message-model"
+                  className="min-w-0 truncate"
+                  title={writtenBy}
+                >
+                  {writtenBy}
+                </span>
+              )}
               {!isStreaming && (
                 <time
-                  className="text-muted-foreground"
+                  className="shrink-0 text-muted-foreground"
                   dateTime={createdAtIso}
                   title={formatDate(createdAt)}
                 >
@@ -944,15 +953,6 @@ export const MessageItem = memo(
                 </time>
               )}
               <TokenSpeedIndicator streaming={isStreaming} metadata={metadata} />
-              {!isStreaming && writtenBy && (
-                <span
-                  data-testid="message-model"
-                  className="min-w-0 truncate text-sm"
-                  title={writtenBy}
-                >
-                  {writtenBy}
-                </span>
-              )}
             </div>
           </div>
         )}
