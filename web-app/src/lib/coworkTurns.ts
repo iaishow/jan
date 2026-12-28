@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import { addCost, costOf } from '@/lib/messageCost'
 import type { UIMessage } from 'ai'
 import type {
   CoworkAttachedFile,
@@ -112,7 +113,13 @@ export function coworkTurnsToUIMessages(
     // message its parts fold into, so `MessageItem` renders chat's token-speed
     // popover from the same metadata shape chat persists. A later step
     // overwrites it: the popover describes the newest generation, not the run.
-    if (turn.metadata) ensureAssistant(i).metadata = turn.metadata
+    // Cost is the exception, being a total: every step was charged.
+    if (turn.metadata) {
+      const message = ensureAssistant(i)
+      const cost = addCost(costOf(message.metadata), costOf(turn.metadata))
+      message.metadata =
+        cost === undefined ? turn.metadata : { ...turn.metadata, cost }
+    }
 
     if (turn.role === 'assistant') {
       // Natively streamed reasoning rides beside the content (see

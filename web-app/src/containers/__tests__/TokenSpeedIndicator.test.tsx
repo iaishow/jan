@@ -25,6 +25,13 @@ describe('TokenSpeedIndicator', () => {
     expect(gauge.closest('div')?.className).toContain('@max-md:flex')
   })
 
+  it('shows the cost only when the reply carries one', () => {
+    const { rerender } = render(<TokenSpeedIndicator metadata={metadata} />)
+    expect(screen.queryByText(/^\$/)).not.toBeInTheDocument()
+    rerender(<TokenSpeedIndicator metadata={{ ...metadata, cost: 0.000123 }} />)
+    expect(screen.getByText('$0.000123')).toBeInTheDocument()
+  })
+
   it('shows only the compact gauge when inline stats are off', () => {
     settingsRef.showTokenSpeed = false
     render(<TokenSpeedIndicator metadata={metadata} />)

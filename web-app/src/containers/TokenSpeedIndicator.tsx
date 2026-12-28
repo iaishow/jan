@@ -1,5 +1,6 @@
 import { memo } from 'react'
 import { toNumber } from '@/utils/number'
+import { costOf, formatCost } from '@/lib/messageCost'
 import { Gauge } from 'lucide-react'
 import { useInterfaceSettings } from '@/hooks/useInterfaceSettings'
 import {
@@ -48,7 +49,10 @@ export const TokenSpeedIndicator = memo(
     const displayTokenCount = usage?.outputTokens ?? persisted?.tokenCount ?? 0
     const promptSpeed = persisted?.promptSpeed
 
-    if (displaySpeed === 0 && displayTokenCount === 0) return null
+    const cost = costOf(metadata)
+
+    if (displaySpeed === 0 && displayTokenCount === 0 && cost === undefined)
+      return null
 
     const compact = (
       <Popover>
@@ -81,6 +85,12 @@ export const TokenSpeedIndicator = memo(
                 <span className="font-mono">{displayTokenCount}</span>
               </div>
             )}
+            {cost !== undefined && (
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-muted-foreground">Cost</span>
+                <span className="font-mono">{formatCost(cost)}</span>
+              </div>
+            )}
           </div>
         </PopoverContent>
       </Popover>
@@ -105,6 +115,7 @@ export const TokenSpeedIndicator = memo(
                 ({displayTokenCount} tokens)
               </span>
             )}
+            {cost !== undefined && <span>{formatCost(cost)}</span>}
           </div>
           <div className="hidden @max-md:flex">{compact}</div>
         </>
