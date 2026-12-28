@@ -10,8 +10,21 @@ export type TokenSpeedMeta = {
   durationMs: number
 }
 
+/** What is known about a reply before any of it arrives. */
+export type MessageStamp = Partial<ExtensionAuthorMetadata> & {
+  /** The model that wrote the reply, so versions regenerated with different
+   * models can be told apart. */
+  modelId?: string
+}
+
+/** The model a message's metadata names as its writer, if any. */
+export function modelIdOf(metadata: unknown): string | undefined {
+  const id = (metadata as { modelId?: unknown } | null | undefined)?.modelId
+  return typeof id === 'string' && id !== '' ? id : undefined
+}
+
 /** What a finished step leaves on its message, as `MessageItem` reads it. */
-export type StepMetadata = Partial<ExtensionAuthorMetadata> & {
+export type StepMetadata = MessageStamp & {
   finishReason?: string
   usage: {
     inputTokens?: number
@@ -46,7 +59,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100
  * is what earlier requests of the same message were charged.
  */
 export function createStepMetadata(
-  stamp?: ExtensionAuthorMetadata,
+  stamp?: MessageStamp,
   billing?: { soFar?: number }
 ) {
   let cost = billing?.soFar
@@ -60,7 +73,7 @@ export function createStepMetadata(
      * for every other part. */
     onPart(
       part: StreamPart
-    ): StepMetadata | ExtensionAuthorMetadata | undefined {
+    ): StepMetadata | MessageStamp | undefined {
       if (part.type === 'start') return stamp
       const startsContent =
         part.type === 'text-start' || part.type === 'reasoning-start'

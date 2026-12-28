@@ -382,8 +382,8 @@ describe('CustomChatTransport assistant completion (continuation prefill)', () =
     await drain(await send(transport, history))
     await drain(await send(transport, history))
     expect(startMetadata).toEqual([
-      { extensionAuthor: 'acme.provider' },
-      undefined,
+      { modelId: 'gpt', extensionAuthor: 'acme.provider' },
+      { modelId: 'gpt' },
     ])
   })
 
