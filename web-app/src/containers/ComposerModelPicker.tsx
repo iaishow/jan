@@ -19,6 +19,7 @@ import {
   OPENROUTER_EFFORT_SETTING_KEY, OPENROUTER_PROVIDER, loadOpenRouterReasoning, openRouterEffortChoices,
   type OpenRouterReasoning,
 } from '@/lib/openrouterReasoning'
+import { formatOpenRouterPrice, loadOpenRouterModelInfo, type OpenRouterModelInfo } from '@/lib/openrouterCatalog'
 
 type EffortSettingKey = 'thinking_budget_tokens' | 'reasoning' | typeof OPENROUTER_EFFORT_SETTING_KEY
 const EFFORT_FALLBACK_LABELS: Record<string, string> = { xhigh: 'XHigh', none: 'Off' }
@@ -245,6 +246,24 @@ export default function ComposerModelPicker({
       .catch((error) => console.debug('Failed to load OpenRouter reasoning metadata:', error))
     return () => { cancelled = true }
   }, [selectedProvider, openRouterBaseUrl, serviceHub])
+  // List prices for the rows, from the catalog the reasoning levels also use.
+  const [openRouterInfo, setOpenRouterInfo] = useState<Map<string, OpenRouterModelInfo>>()
+  const listedOpenRouter = available.find((p) => p.provider === OPENROUTER_PROVIDER)
+  const pricesWanted = open && !!listedOpenRouter
+  const pricesBaseUrl = listedOpenRouter?.base_url
+  useEffect(() => {
+    if (!pricesWanted) return
+    let cancelled = false
+    loadOpenRouterModelInfo(serviceHub.providers().fetch(), pricesBaseUrl || undefined)
+      .then((info) => { if (!cancelled) setOpenRouterInfo(info) })
+      .catch((error) => console.debug('Failed to load OpenRouter prices:', error))
+    return () => { cancelled = true }
+  }, [pricesWanted, pricesBaseUrl, serviceHub])
+  const priceLabel = (providerId: string, modelId: string) => {
+    const info = providerId === OPENROUTER_PROVIDER ? openRouterInfo?.get(modelId) : undefined
+    if (info?.inputPerMillion === undefined || info.outputPerMillion === undefined) return ''
+    return ` \u00b7 ${t('providers:openrouterMeta.input', { price: formatOpenRouterPrice(info.inputPerMillion) })} \u00b7 ${t('providers:openrouterMeta.output', { price: formatOpenRouterPrice(info.outputPerMillion) })}`
+  }
   const effort = getComposerEffortChoices(selectedProvider, selectedModel, selectedModel ? openRouterCatalog?.get(selectedModel.id) : undefined)
   const rawValue = effort && selectedModel?.settings?.[effort.settingKey]?.controller_props?.value
   const activeChoice = effort?.choices.find((c) => c.value === rawValue)
@@ -354,7 +373,7 @@ export default function ComposerModelPicker({
                 onKeyDown={(e) => { if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation() }}
                 data-testid={`model-option-${m.id}`} onMouseEnter={() => setActiveIndex(index)} onClick={() => select(p.provider, m.id)}
                 className={cn('flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring', activeIndex === index && 'bg-muted', selected && 'font-medium')}>
-                <span className="min-w-0 flex-1"><span className="block truncate text-sm" title={m.id}>{getModelDisplayName(m)}</span><span className="block text-[11px] leading-4 font-normal text-muted-foreground">{getProviderTitle(p.provider)}</span></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-sm" title={m.id}>{getModelDisplayName(m)}</span><span className="block truncate text-[11px] leading-4 font-normal tabular-nums text-muted-foreground">{getProviderTitle(p.provider)}{priceLabel(p.provider, m.id)}</span></span>
                 {selected && <Check className="size-4 shrink-0 text-primary" />}
               </button>
             })}

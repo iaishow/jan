@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { localStorageKey } from '@/constants/localStorage'
+import { resetOpenRouterCatalogCache } from '@/lib/openrouterCatalog'
 import ComposerModelPicker, { getComposerEffortChoices } from '../ComposerModelPicker'
 
-const mocks = vi.hoisted(() => ({ select: vi.fn(), update: vi.fn(), thread: vi.fn(), navigate: vi.fn(), state: {} as Record<string, unknown> }))
+const mocks = vi.hoisted(() => ({ select: vi.fn(), update: vi.fn(), thread: vi.fn(), navigate: vi.fn(), fetch: vi.fn(), state: {} as Record<string, unknown> }))
 vi.mock('@/hooks/useModelProvider', () => ({ useModelProvider: () => mocks.state }))
 vi.mock('@/hooks/useThreads', () => ({ useThreads: (selector: (state: { updateCurrentThreadModel: typeof mocks.thread }) => unknown) => selector({ updateCurrentThreadModel: mocks.thread }) }))
 vi.mock('@/i18n/react-i18next-compat', async () => {
@@ -13,7 +14,7 @@ vi.mock('@/i18n/react-i18next-compat', async () => {
   return { useTranslation: () => ({ t: i18n.t, i18n }) }
 })
 vi.mock('@tanstack/react-router', () => ({ useNavigate: () => mocks.navigate }))
-vi.mock('@/hooks/useServiceHub', () => ({ useServiceHub: () => ({ models: () => ({ checkMmprojExists: async () => false, checkMmprojExistsAndUpdateOffloadMMprojSetting: async () => undefined }) }) }))
+vi.mock('@/hooks/useServiceHub', () => ({ useServiceHub: () => ({ providers: () => ({ fetch: () => mocks.fetch }), models: () => ({ checkMmprojExists: async () => false, checkMmprojExistsAndUpdateOffloadMMprojSetting: async () => undefined }) }) }))
 vi.mock('../ProvidersAvatar', () => ({ default: () => null }))
 vi.mock('../ModelSetting', () => ({ ModelSettingSheet: ({ open, onOpenChange, onCloseAutoFocus }: {
   open: boolean
@@ -123,6 +124,29 @@ describe('ComposerModelPicker', () => {
     setup({ id: 'gpt-5.2', settings: { thinking_budget_tokens: { key: 'thinking_budget_tokens', title: '', description: '', controller_type: 'dropdown', controller_props: { value: 'high' } } } })
     render(<ComposerModelPicker />)
     expect(screen.getByText('\u00b7 High').className).toContain('@max-[520px]/composer:hidden')
+  })
+  it('shows list prices on OpenRouter rows, once its catalog has loaded', async () => {
+    resetOpenRouterCatalogCache()
+    mocks.fetch.mockResolvedValue(new Response(JSON.stringify({ data: [
+      { id: 'a/paid', pricing: { prompt: '0.00000125', completion: '0.00001' } },
+      { id: 'a/free', pricing: { prompt: '0', completion: '0' } },
+      { id: 'other', pricing: { prompt: '-1', completion: '-1' } },
+    ] })))
+    const p = setup(model('a/paid'), 'openrouter')
+    p.models.push(model('a/free'), model('a/gone'))
+    ;(mocks.state.providers as ModelProvider[]).push(provider('openai', [model('a/paid')]))
+    renderPicker(<ComposerModelPicker />)
+    const row = (id: string) => screen.getAllByTestId(`model-option-${id}`)
+    await waitFor(() => expect(row('a/paid')[0]).toHaveTextContent('Input $1.25/M \u00b7 Output $10/M'))
+    expect(row('a/free')[0]).toHaveTextContent('Input $0/M \u00b7 Output $0/M')
+    // No fixed price, not in the catalog, and another provider's same-named model.
+    for (const other of [row('other')[0], row('a/gone')[0], row('a/paid')[1]]) {
+      expect(other).not.toHaveTextContent('$')
+    }
+  })
+  it('asks for no prices without OpenRouter models to show', () => {
+    renderPicker(<ComposerModelPicker />)
+    expect(mocks.fetch).not.toHaveBeenCalled()
   })
   it('shows selected summary and excludes embedding models', () => {
     renderPicker(<ComposerModelPicker />)
