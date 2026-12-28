@@ -4,12 +4,13 @@ import { conversationColumnClassName } from './conversation-column'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/i18n/react-i18next-compat'
 import { IconArrowDown } from '@tabler/icons-react'
-import type { ComponentProps } from 'react'
+import type { ComponentProps, ReactNode } from 'react'
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   memo,
@@ -27,6 +28,62 @@ const ReleaseScrollLockContext = createContext<() => void>(() => {})
  * the expanded content up and out of view. */
 export const useReleaseScrollLock = () => useContext(ReleaseScrollLockContext)
 
+type ScrollAnchor = {
+  /** Note where a control is, just before it replaces the content it sits in. */
+  hold: (control: HTMLElement | null) => void
+  /** Put its replacement at the same place. Call from a layout effect, so the
+   * jump is never painted; does nothing unless a control was just held. */
+  restore: (control: HTMLElement | null) => void
+}
+
+const ScrollAnchorContext = createContext<ScrollAnchor>({
+  hold: () => {},
+  restore: () => {},
+})
+
+/**
+ * Keeps a control under the pointer across a change of height above it, such
+ * as switching between versions of a reply. The stick-to-bottom lock cannot do
+ * it: it is off once the reader has scrolled up at all, and when on it takes
+ * most of a second to glide back.
+ */
+export const useScrollAnchor = () => useContext(ScrollAnchorContext)
+
+/** A held position is for the render the click causes, not a later one. */
+const ANCHOR_TTL_MS = 1000
+
+function ScrollAnchorProvider({ children }: { children: ReactNode }) {
+  const { state, stopScroll } = useStickToBottomContext()
+  const held = useRef<{ top: number; at: number } | null>(null)
+  const anchor = useMemo<ScrollAnchor>(
+    () => ({
+      hold: (control) => {
+        held.current = control && {
+          top: control.getBoundingClientRect().top,
+          at: performance.now(),
+        }
+      },
+      restore: (control) => {
+        const from = held.current
+        if (!from || !control) return
+        held.current = null
+        if (performance.now() - from.at > ANCHOR_TTL_MS) return
+        // Through the library's setter, so it does not take this for the
+        // reader scrolling.
+        state.scrollTop += control.getBoundingClientRect().top - from.top
+        // With more below, a lock still on would glide away from the control.
+        if (!state.isNearBottom) stopScroll()
+      },
+    }),
+    [state, stopScroll]
+  )
+  return (
+    <ScrollAnchorContext.Provider value={anchor}>
+      {children}
+    </ScrollAnchorContext.Provider>
+  )
+}
+
 export const Conversation = memo(
   ({ className, children, ...props }: ConversationProps) => (
     <StickToBottom
@@ -40,7 +97,9 @@ export const Conversation = memo(
           stopScroll needs no ref, and function children keep working. */}
       {(context) => (
         <ReleaseScrollLockContext.Provider value={context.stopScroll}>
-          {typeof children === 'function' ? children(context) : children}
+          <ScrollAnchorProvider>
+            {typeof children === 'function' ? children(context) : children}
+          </ScrollAnchorProvider>
         </ReleaseScrollLockContext.Provider>
       )}
     </StickToBottom>
