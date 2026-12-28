@@ -1,5 +1,6 @@
 import type { LanguageModelUsage } from 'ai'
 import type { ExtensionAuthorMetadata } from '@/lib/extensions/authorship'
+import { addCost } from '@/lib/messageCost'
 
 /** The speed block the transcript's token-speed popover reads. */
 export type TokenSpeedMeta = {
@@ -18,11 +19,14 @@ export type StepMetadata = Partial<ExtensionAuthorMetadata> & {
     totalTokens: number
   }
   tokenSpeed: TokenSpeedMeta
+  /** US dollars charged for the message so far, when the provider says. */
+  cost?: number
 }
 
 type StreamPart = {
   type: string
   providerMetadata?: unknown
+  usage?: unknown
   totalUsage?: unknown
   finishReason?: unknown
 }
@@ -37,8 +41,15 @@ const round2 = (n: number) => Math.round(n * 100) / 100
  * carries it before any content renders (an extension provider's reply is
  * rendered without remote images; see `extensions/authorship.ts`), and again
  * at the finish, which is what gets persisted.
+ *
+ * `billing` is passed for providers whose `usage.cost` is in dollars; `soFar`
+ * is what earlier requests of the same message were charged.
  */
-export function createStepMetadata(stamp?: ExtensionAuthorMetadata) {
+export function createStepMetadata(
+  stamp?: ExtensionAuthorMetadata,
+  billing?: { soFar?: number }
+) {
+  let cost = billing?.soFar
   let startedAt: number | undefined
   let tokensPerSecond = 0
   let promptPerSecond = 0
@@ -56,6 +67,12 @@ export function createStepMetadata(stamp?: ExtensionAuthorMetadata) {
       if (startedAt === undefined && startsContent) startedAt = Date.now()
 
       if (part.type === 'finish-step') {
+        const charged = (
+          part.usage as { raw?: { cost?: unknown } } | undefined
+        )?.raw?.cost
+        if (billing && typeof charged === 'number') {
+          cost = addCost(cost, charged)
+        }
         const timings = (
           part.providerMetadata as
             | { providerMetadata?: Record<string, unknown> }
@@ -95,6 +112,7 @@ export function createStepMetadata(stamp?: ExtensionAuthorMetadata) {
           tokenCount: outputTokens,
           durationMs,
         },
+        ...(cost !== undefined ? { cost } : {}),
       }
     },
   }

@@ -31,6 +31,20 @@ describe('coworkTurnsToUIMessages', () => {
   // metadata a finished step carries has to land there. Steps fold into one
   // assistant message until a question splits them, and the popover describes
   // the newest generation, so the later step wins.
+  it('adds up the cost of the steps folded into one message', () => {
+    const step = (content: string, cost?: number): CoworkTurn => ({
+      role: 'assistant',
+      content,
+      metadata: { finishReason: content, ...(cost !== undefined && { cost }) },
+    })
+    const [message] = coworkTurnsToUIMessages([
+      step('a', 0.25),
+      step('b', 0.5),
+      step('c'),
+    ])
+    expect(message.metadata).toEqual({ finishReason: 'c', cost: 0.75 })
+  })
+
   it('hands the step metadata to the message its parts fold into', () => {
     const messages = coworkTurnsToUIMessages([
       { role: 'user', content: 'q' },

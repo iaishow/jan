@@ -134,6 +134,7 @@ import { continueChatAsTask } from '@/lib/coworkSync'
 import { route } from '@/constants/routes'
 import { CoworkWorkspacePill } from '@/containers/CoworkWorkspacePill'
 import { getExtensionHost } from '@/lib/extensions/host'
+import { costOf } from '@/lib/messageCost'
 import { extensionAuthorOf } from '@/lib/extensions/authorship'
 import { ServiceKeys } from '@janhq/core'
 import { Shimmer } from '@/components/ai-elements/shimmer'
@@ -214,6 +215,7 @@ const partialOf = (message: UIMessage) => {
     text: collect('text'),
     reasoning: collect('reasoning'),
     extensionAuthor: extensionAuthorOf(message.metadata),
+    cost: costOf(message.metadata),
   }
 }
 

@@ -80,6 +80,7 @@ import { PING_OPEN } from '@/lib/coworkPing'
 import { paramsSettings } from '@/lib/predefinedParams'
 import { CHAT_SLOT_ID } from '@/constants/models'
 import { createStepMetadata } from '@/lib/stepMetadata'
+import { costSoFar, reportsUsdCost } from '@/lib/messageCost'
 
 export type TokenUsageCallback = (
   usage: LanguageModelUsage,
@@ -105,6 +106,8 @@ export type ContinuationContent = {
   /** The extension that wrote the stopped reply, if one did: the continued
    * reply replaces it and must keep its author (see extensions/authorship). */
   extensionAuthor?: string
+  /** Dollars the stopped reply was charged; the continued one adds to it. */
+  cost?: number
 }
 export type ServiceHub = {
   rag(): {
@@ -1789,7 +1792,10 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     const author =
       continueContent?.extensionAuthor ?? provider.source?.extensionId
     const stepMetadata = createStepMetadata(
-      author ? extensionAuthorMetadata(author) : undefined
+      author ? extensionAuthorMetadata(author) : undefined,
+      reportsUsdCost(provider)
+        ? { soFar: continueContent?.cost ?? costSoFar(options.messages) }
+        : undefined
     )
 
     const uiStream = result.toUIMessageStream({
