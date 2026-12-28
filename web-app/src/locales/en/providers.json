@@ -85,6 +85,8 @@
     "confirm": "Clear {{count}} model(s)",
     "success": "Removed {{count}} model(s) from the list."
   },
+  "filterModels": "Filter by name",
+  "noModelMatchesFilter": "No models match this filter",
   "openrouterMeta": {
     "input": "Input {{price}}/M",
     "output": "Output {{price}}/M",
