@@ -19,6 +19,8 @@ import { isEngineWorkInFlight } from '@/containers/dialogs/llamacppRouterError'
 import { DialogDeleteModel } from '@/containers/dialogs/DeleteModel'
 import { DialogDeleteAllModels } from '@/containers/dialogs/DeleteAllModels'
 import { DialogClearModels } from '@/containers/dialogs/ClearModels'
+import { OpenRouterModelMeta } from '@/containers/OpenRouterModelMeta'
+import { OPENROUTER_PROVIDER } from '@/lib/openrouterReasoning'
 import { FavoriteModelAction } from '@/containers/FavoriteModelAction'
 import { route } from '@/constants/routes'
 import DeleteProvider from '@/containers/dialogs/DeleteProvider'
@@ -1152,6 +1154,14 @@ function ProviderDetail() {
                     return (
                       <CardItem
                         key={modelIndex}
+                        description={
+                          provider?.provider === OPENROUTER_PROVIDER ? (
+                            <OpenRouterModelMeta
+                              modelId={model.id}
+                              baseUrl={provider.base_url}
+                            />
+                          ) : undefined
+                        }
                         title={
                           <div className="flex items-center gap-2">
                             <h1

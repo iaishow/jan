@@ -85,6 +85,13 @@
     "confirm": "Clear {{count}} model(s)",
     "success": "Removed {{count}} model(s) from the list."
   },
+  "openrouterMeta": {
+    "input": "Input {{price}}/M",
+    "output": "Output {{price}}/M",
+    "context": "Context {{size}}",
+    "providers": "{{count}} provider(s)",
+    "notInCatalog": "Not in OpenRouter's model list"
+  },
   "deleteProvider": {
     "title": "Delete Provider",
     "description": "Delete this provider and all its models. This action cannot be undone.",

@@ -7,6 +7,11 @@
  * `mandatory` (reasoning cannot be turned off). Models that do not reason have
  * no `reasoning` object at all.
  */
+import {
+  loadOpenRouterCatalogRows,
+  resetOpenRouterCatalogCache,
+} from './openrouterCatalog'
+
 export type OpenRouterReasoning = {
   /** Lowest effort first; `undefined` when the model has no effort levels. */
   efforts?: string[]
@@ -76,15 +81,12 @@ let cache: Promise<Map<string, OpenRouterReasoning>> | undefined
 /** Loads the catalog once per app run; a failed load is retried next call. */
 export function loadOpenRouterReasoning(
   fetchImpl: typeof fetch,
-  baseUrl = 'https://openrouter.ai/api/v1'
+  baseUrl?: string
 ): Promise<Map<string, OpenRouterReasoning>> {
   if (!cache) {
-    cache = (async () => {
-      const response = await fetchImpl(`${baseUrl.replace(/\/+$/, '')}/models`)
-      if (!response.ok) throw new Error(`OpenRouter models: ${response.status}`)
-      const body = (await response.json()) as { data?: unknown }
-      return parseOpenRouterReasoning(body?.data)
-    })()
+    cache = loadOpenRouterCatalogRows(fetchImpl, baseUrl).then(
+      parseOpenRouterReasoning
+    )
     cache.catch(() => {
       cache = undefined
     })
@@ -95,4 +97,5 @@ export function loadOpenRouterReasoning(
 /** Test hook: forget the cached catalog. */
 export function resetOpenRouterReasoningCache(): void {
   cache = undefined
+  resetOpenRouterCatalogCache()
 }
