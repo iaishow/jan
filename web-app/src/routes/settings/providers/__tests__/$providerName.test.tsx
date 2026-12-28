@@ -258,6 +258,10 @@ vi.mock('@/containers/dialogs/DeleteModel', () => ({
   DialogDeleteModel: ({ modelId }: any) => <div data-testid={`del-${modelId}`} />,
 }))
 
+vi.mock('@/containers/OpenRouterModelMeta', () => ({
+  OpenRouterModelMeta: ({ modelId }: any) => <div data-testid={`or-meta-${modelId}`} />,
+}))
+
 vi.mock('@/containers/dialogs/ClearModels', () => ({
   DialogClearModels: () => <div data-testid="clear-models" />,
 }))

@@ -40,6 +40,13 @@
     "confirm": "清空 {{count}} 个模型",
     "success": "已从列表中移除 {{count}} 个模型。"
   },
+  "openrouterMeta": {
+    "input": "输入 {{price}}/M",
+    "output": "输出 {{price}}/M",
+    "context": "上下文 {{size}}",
+    "providers": "{{count}} 个提供商",
+    "notInCatalog": "OpenRouter 的模型列表中没有此模型"
+  },
   "deleteProvider": {
     "title": "删除提供商",
     "description": "删除此提供商及其所有模型。此操作无法撤销。",
