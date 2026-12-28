@@ -83,8 +83,8 @@ export function loadOpenRouterModelInfo(
   return infoCache
 }
 
-// The provider count is one request per model, so a long list is fetched a few
-// at a time rather than all at once.
+// Provider stats are one request per model, so they are fetched a few at a time
+// rather than all at once.
 const MAX_PARALLEL_ENDPOINT_REQUESTS = 4
 let running = 0
 const waiting: Array<() => void> = []
@@ -102,15 +102,76 @@ async function limited<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-const providerCountCache = new Map<string, Promise<number>>()
+export type OpenRouterProviderStats = {
+  /** Distinct upstream providers serving the model. */
+  count: number
+  /** Mean USD per million input tokens, every provider weighted equally. */
+  averageInputPerMillion?: number
+  /** Mean USD per million output tokens, every provider weighted equally. */
+  averageOutputPerMillion?: number
+}
 
-/** How many distinct upstream providers serve `modelId` on OpenRouter. */
-export function loadOpenRouterProviderCount(
+type EndpointRow = {
+  provider_name?: unknown
+  service_tier?: unknown
+  pricing?: { prompt?: unknown; completion?: unknown } | null
+}
+
+const mean = (values: number[]): number | undefined =>
+  values.length
+    ? values.reduce((sum, value) => sum + value, 0) / values.length
+    : undefined
+
+/**
+ * Summarizes a model's endpoint listing. One provider can list several
+ * endpoints (regions, quantizations), so prices are averaged within each
+ * provider first; otherwise whoever lists the most endpoints would dominate.
+ * Endpoints with a `service_tier` (flex, priority) are opt-in discounts or
+ * surcharges, not what an ordinary request pays, so they are left out unless a
+ * provider offers nothing else.
+ */
+export function summarizeOpenRouterEndpoints(
+  endpoints: unknown
+): OpenRouterProviderStats {
+  const byProvider = new Map<string, EndpointRow[]>()
+  if (Array.isArray(endpoints)) {
+    endpoints.forEach((raw) => {
+      const row = raw as EndpointRow | null
+      if (typeof row?.provider_name !== 'string') return
+      const rows = byProvider.get(row.provider_name)
+      if (rows) rows.push(row)
+      else byProvider.set(row.provider_name, [row])
+    })
+  }
+  const average = (key: 'prompt' | 'completion') =>
+    mean(
+      [...byProvider.values()]
+        .map((rows) => {
+          const standard = rows.filter((row) => !row.service_tier)
+          return mean(
+            (standard.length ? standard : rows)
+              .map((row) => perMillion(row.pricing?.[key]))
+              .filter((price): price is number => price !== undefined)
+          )
+        })
+        .filter((price): price is number => price !== undefined)
+    )
+  return {
+    count: byProvider.size,
+    averageInputPerMillion: average('prompt'),
+    averageOutputPerMillion: average('completion'),
+  }
+}
+
+const providerStatsCache = new Map<string, Promise<OpenRouterProviderStats>>()
+
+/** Provider count and average price for `modelId`; one request per model. */
+export function loadOpenRouterProviderStats(
   fetchImpl: typeof fetch,
   modelId: string,
   baseUrl = DEFAULT_BASE_URL
-): Promise<number> {
-  let pending = providerCountCache.get(modelId)
+): Promise<OpenRouterProviderStats> {
+  let pending = providerStatsCache.get(modelId)
   if (!pending) {
     pending = limited(async () => {
       const path = modelId.split('/').map(encodeURIComponent).join('/')
@@ -123,19 +184,10 @@ export function loadOpenRouterProviderCount(
       const body = (await response.json()) as {
         data?: { endpoints?: unknown }
       }
-      const endpoints = Array.isArray(body?.data?.endpoints)
-        ? (body.data.endpoints as Array<{ provider_name?: unknown }>)
-        : []
-      // One provider can list several endpoints (regions, quantizations).
-      const named = new Set(
-        endpoints
-          .map((e) => e?.provider_name)
-          .filter((name): name is string => typeof name === 'string')
-      )
-      return named.size || endpoints.length
+      return summarizeOpenRouterEndpoints(body?.data?.endpoints)
     })
-    providerCountCache.set(modelId, pending)
-    pending.catch(() => providerCountCache.delete(modelId))
+    providerStatsCache.set(modelId, pending)
+    pending.catch(() => providerStatsCache.delete(modelId))
   }
   return pending
 }
@@ -158,5 +210,5 @@ export function formatOpenRouterContext(tokens: number): string {
 export function resetOpenRouterCatalogCache(): void {
   rowsCache = undefined
   infoCache = undefined
-  providerCountCache.clear()
+  providerStatsCache.clear()
 }

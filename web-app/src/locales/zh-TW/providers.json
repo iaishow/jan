@@ -45,6 +45,7 @@
     "output": "輸出 {{price}}/M",
     "context": "上下文 {{size}}",
     "providers": "{{count}} 個提供者",
+    "average": "均價 輸入 {{input}}/M 輸出 {{output}}/M",
     "notInCatalog": "OpenRouter 的模型清單中沒有此模型"
   },
   "deleteProvider": {

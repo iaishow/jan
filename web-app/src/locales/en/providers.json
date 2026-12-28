@@ -90,6 +90,7 @@
     "output": "Output {{price}}/M",
     "context": "Context {{size}}",
     "providers": "{{count}} provider(s)",
+    "average": "Average: input {{input}}/M, output {{output}}/M",
     "notInCatalog": "Not in OpenRouter's model list"
   },
   "deleteProvider": {
