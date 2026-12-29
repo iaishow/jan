@@ -53,6 +53,7 @@ import { EditMessageDialog } from '@/containers/dialogs/EditMessageDialog'
 import { DeleteMessageDialog } from '@/containers/dialogs/DeleteMessageDialog'
 import TokenSpeedIndicator from '@/containers/TokenSpeedIndicator'
 import { modelIdOf } from '@/lib/stepMetadata'
+import { servedByOf } from '@/lib/servedBy'
 import { extractFilesFromPrompt, FileMetadata } from '@/lib/fileMetadata'
 import { Button } from '@/components/ui/button'
 import { PromptProgress } from '@/components/PromptProgress'
@@ -229,6 +230,7 @@ export const MessageItem = memo(
 
     const isStopped = metadata?.stopped === true
     const writtenBy = modelIdOf(metadata)
+    const servedBy = servedByOf(metadata).join(', ')
     // Continue extends partial text; a turn stopped before it wrote any (a tool
     // call was all it had) has nothing to resume, so offering it would do
     // nothing.
@@ -975,12 +977,23 @@ export const MessageItem = memo(
               )}
             >
               {!isStreaming && writtenBy && (
-                <span
-                  data-testid="message-model"
-                  className="min-w-0 truncate"
-                  title={writtenBy}
-                >
-                  {writtenBy}
+                <span className="flex min-w-0 items-center gap-1">
+                  <span
+                    data-testid="message-model"
+                    className="min-w-0 truncate"
+                    title={writtenBy}
+                  >
+                    {writtenBy}
+                  </span>
+                  {servedBy && (
+                    <span
+                      data-testid="message-served-by"
+                      className="max-w-40 shrink-0 truncate"
+                      title={servedBy}
+                    >
+                      · {servedBy}
+                    </span>
+                  )}
                 </span>
               )}
               {!isStreaming && (

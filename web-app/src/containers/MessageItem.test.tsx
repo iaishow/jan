@@ -298,6 +298,16 @@ describe('the model a reply names', () => {
     expect(screen.getByTestId('message-model')).toHaveTextContent('openai/gpt-5')
   })
 
+  it('is followed by the upstream providers, when known', () => {
+    show({ modelId: 'openai/gpt-5', servedBy: ['DeepInfra', 'Groq'] })
+    expect(screen.getByTestId('message-served-by')).toHaveTextContent('DeepInfra, Groq')
+  })
+
+  it('names no upstream provider when none was recorded', () => {
+    show({ modelId: 'openai/gpt-5' })
+    expect(screen.queryByTestId('message-served-by')).not.toBeInTheDocument()
+  })
+
   it('is absent on a reply stored without one', () => {
     show({})
     expect(screen.queryByTestId('message-model')).not.toBeInTheDocument()

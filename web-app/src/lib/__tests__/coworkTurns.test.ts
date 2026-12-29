@@ -45,6 +45,21 @@ describe('coworkTurnsToUIMessages', () => {
     expect(message.metadata).toEqual({ finishReason: 'c', cost: 0.75 })
   })
 
+  it('lists every upstream provider of the steps folded into one message', () => {
+    const step = (servedBy?: string[]): CoworkTurn => ({
+      role: 'assistant',
+      content: 'x',
+      metadata: { ...(servedBy && { servedBy }) },
+    })
+    const [message] = coworkTurnsToUIMessages([
+      step(['DeepInfra']),
+      step(['Groq']),
+      step(['DeepInfra']),
+      step(),
+    ])
+    expect(message.metadata).toEqual({ servedBy: ['DeepInfra', 'Groq'] })
+  })
+
   it('hands the step metadata to the message its parts fold into', () => {
     const messages = coworkTurnsToUIMessages([
       { role: 'user', content: 'q' },

@@ -1,6 +1,7 @@
 import type { LanguageModelUsage } from 'ai'
 import type { ExtensionAuthorMetadata } from '@/lib/extensions/authorship'
 import { addCost } from '@/lib/messageCost'
+import { mergeServedBy, servedByInStep } from '@/lib/servedBy'
 
 /** The speed block the transcript's token-speed popover reads. */
 export type TokenSpeedMeta = {
@@ -34,6 +35,8 @@ export type StepMetadata = MessageStamp & {
   tokenSpeed: TokenSpeedMeta
   /** US dollars charged for the message so far, when the provider says. */
   cost?: number
+  /** Upstream providers OpenRouter routed the message's requests to. */
+  servedBy?: string[]
 }
 
 type StreamPart = {
@@ -56,13 +59,16 @@ const round2 = (n: number) => Math.round(n * 100) / 100
  * at the finish, which is what gets persisted.
  *
  * `billing` is passed for providers whose `usage.cost` is in dollars; `soFar`
- * is what earlier requests of the same message were charged.
+ * is what earlier requests of the same message were charged. `servedBefore`
+ * names the upstream providers those requests went to.
  */
 export function createStepMetadata(
   stamp?: MessageStamp,
-  billing?: { soFar?: number }
+  billing?: { soFar?: number },
+  servedBefore: string[] = []
 ) {
   let cost = billing?.soFar
+  let servedBy = servedBefore
   let startedAt: number | undefined
   let tokensPerSecond = 0
   let promptPerSecond = 0
@@ -86,6 +92,8 @@ export function createStepMetadata(
         if (billing && typeof charged === 'number') {
           cost = addCost(cost, charged)
         }
+        const upstream = servedByInStep(part.providerMetadata)
+        if (upstream) servedBy = mergeServedBy(servedBy, [upstream])
         const timings = (
           part.providerMetadata as
             | { providerMetadata?: Record<string, unknown> }
@@ -126,6 +134,7 @@ export function createStepMetadata(
           durationMs,
         },
         ...(cost !== undefined ? { cost } : {}),
+        ...(servedBy.length ? { servedBy } : {}),
       }
     },
   }
