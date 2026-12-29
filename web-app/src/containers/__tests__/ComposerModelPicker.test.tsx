@@ -137,10 +137,11 @@ describe('ComposerModelPicker', () => {
     ;(mocks.state.providers as ModelProvider[]).push(provider('openai', [model('a/paid')]))
     renderPicker(<ComposerModelPicker />)
     const row = (id: string) => screen.getAllByTestId(`model-option-${id}`)
-    await waitFor(() => expect(row('a/paid')[0]).toHaveTextContent('Input $1.25/M \u00b7 Output $10/M'))
+    // OpenAI sorts ahead of OpenRouter.
+    await waitFor(() => expect(row('a/paid')[1]).toHaveTextContent('Input $1.25/M \u00b7 Output $10/M'))
     expect(row('a/free')[0]).toHaveTextContent('Input $0/M \u00b7 Output $0/M')
     // No fixed price, not in the catalog, and another provider's same-named model.
-    for (const other of [row('other')[0], row('a/gone')[0], row('a/paid')[1]]) {
+    for (const other of [row('other')[0], row('a/gone')[0], row('a/paid')[0]]) {
       expect(other).not.toHaveTextContent('$')
     }
   })
@@ -308,6 +309,46 @@ describe('ComposerModelPicker', () => {
     fireEvent.click(screen.getByText('Model settings'))
     expect(screen.getByText('Model settings overlay')).toBeTruthy()
     expect(mocks.thread).not.toHaveBeenCalled()
+  })
+  describe('with a selection further down the list', () => {
+    const ids = () => screen.getAllByRole('option').map((o) => o.dataset.testid)
+    const list = () => screen.getByRole('listbox', { name: 'Models' })
+    const active = () => document.getElementById(screen.getByRole('combobox').getAttribute('aria-activedescendant')!)
+    beforeEach(() => {
+      const p = setup(model('m2'))
+      p.models = ['m0', 'm1', 'm2', 'm3'].map(model)
+      // JSDOM has no layout: rows are 40px tall under 6px of padding.
+      vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'option'
+          ? 6 + 40 * Array.from(this.parentElement!.children).indexOf(this) : 0
+      })
+      const { scrollIntoView } = HTMLElement.prototype
+      HTMLElement.prototype.scrollIntoView = vi.fn()
+      return () => {
+        vi.restoreAllMocks()
+        HTMLElement.prototype.scrollIntoView = scrollIntoView
+      }
+    })
+
+    it('keeps it in place and opens scrolled to it', () => {
+      renderPicker(<ComposerModelPicker />)
+      expect(ids()).toEqual(['m0', 'm1', 'm2', 'm3'].map((id) => `model-option-${id}`))
+      expect(list().scrollTop).toBe(80)
+      expect(active()).toBe(screen.getByTestId('model-option-m2'))
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'ArrowDown' })
+      expect(active()).toBe(screen.getByTestId('model-option-m3'))
+    })
+
+    it('shows matches from the top, and returns to it once the search is cleared', () => {
+      renderPicker(<ComposerModelPicker />)
+      const search = screen.getByRole('combobox')
+      fireEvent.change(search, { target: { value: 'm' } })
+      expect(list().scrollTop).toBe(0)
+      expect(active()).toBe(screen.getByTestId('model-option-m0'))
+      fireEvent.change(search, { target: { value: '' } })
+      expect(list().scrollTop).toBe(80)
+      expect(active()).toBe(screen.getByTestId('model-option-m2'))
+    })
   })
   it('moves the active search result with arrows and selects it with Enter', () => {
     renderPicker(<ComposerModelPicker />)

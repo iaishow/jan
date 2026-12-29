@@ -135,6 +135,7 @@ import { route } from '@/constants/routes'
 import { CoworkWorkspacePill } from '@/containers/CoworkWorkspacePill'
 import { getExtensionHost } from '@/lib/extensions/host'
 import { costOf } from '@/lib/messageCost'
+import { servedByOf } from '@/lib/servedBy'
 import { extensionAuthorOf } from '@/lib/extensions/authorship'
 import { ServiceKeys } from '@janhq/core'
 import { Shimmer } from '@/components/ai-elements/shimmer'
@@ -211,11 +212,13 @@ const partialOf = (message: UIMessage) => {
       .filter((p) => p.type === type)
       .map((p) => (p as { text: string }).text)
       .join('')
+  const servedBy = servedByOf(message.metadata)
   return {
     text: collect('text'),
     reasoning: collect('reasoning'),
     extensionAuthor: extensionAuthorOf(message.metadata),
     cost: costOf(message.metadata),
+    ...(servedBy.length ? { servedBy } : {}),
   }
 }
 

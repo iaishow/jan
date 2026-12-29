@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { addCost, costOf } from '@/lib/messageCost'
+import { mergeServedBy, servedByOf } from '@/lib/servedBy'
 import type { UIMessage } from 'ai'
 import type {
   CoworkAttachedFile,
@@ -113,12 +114,19 @@ export function coworkTurnsToUIMessages(
     // message its parts fold into, so `MessageItem` renders chat's token-speed
     // popover from the same metadata shape chat persists. A later step
     // overwrites it: the popover describes the newest generation, not the run.
-    // Cost is the exception, being a total: every step was charged.
+    // Cost and upstream providers are the exceptions, covering every step.
     if (turn.metadata) {
       const message = ensureAssistant(i)
       const cost = addCost(costOf(message.metadata), costOf(turn.metadata))
-      message.metadata =
-        cost === undefined ? turn.metadata : { ...turn.metadata, cost }
+      const servedBy = mergeServedBy(
+        servedByOf(message.metadata),
+        servedByOf(turn.metadata)
+      )
+      message.metadata = {
+        ...turn.metadata,
+        ...(cost === undefined ? {} : { cost }),
+        ...(servedBy.length ? { servedBy } : {}),
+      }
     }
 
     if (turn.role === 'assistant') {

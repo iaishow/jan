@@ -81,6 +81,7 @@ import { paramsSettings } from '@/lib/predefinedParams'
 import { CHAT_SLOT_ID } from '@/constants/models'
 import { createStepMetadata } from '@/lib/stepMetadata'
 import { costSoFar, reportsUsdCost } from '@/lib/messageCost'
+import { servedByOf } from '@/lib/servedBy'
 
 export type TokenUsageCallback = (
   usage: LanguageModelUsage,
@@ -108,6 +109,7 @@ export type ContinuationContent = {
   extensionAuthor?: string
   /** Dollars the stopped reply was charged; the continued one adds to it. */
   cost?: number
+  servedBy?: string[]
 }
 export type ServiceHub = {
   rag(): {
@@ -1791,11 +1793,17 @@ export class CustomChatTransport implements ChatTransport<UIMessage> {
     // So does one continuing such a reply, whatever model it runs on now.
     const author =
       continueContent?.extensionAuthor ?? provider.source?.extensionId
+    // After a tool call this request extends the same assistant message.
+    const lastMessage = options.messages.at(-1)
     const stepMetadata = createStepMetadata(
       { modelId, ...(author ? extensionAuthorMetadata(author) : {}) },
       reportsUsdCost(provider)
         ? { soFar: continueContent?.cost ?? costSoFar(options.messages) }
-        : undefined
+        : undefined,
+      continueContent?.servedBy ??
+        (lastMessage?.role === 'assistant'
+          ? servedByOf(lastMessage.metadata)
+          : [])
     )
 
     const uiStream = result.toUIMessageStream({

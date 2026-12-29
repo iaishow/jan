@@ -84,6 +84,8 @@ import { getMlxExtension } from '@/lib/llamacppRouterProps'
 import { i18n } from '@/i18n/react-i18next-compat'
 import { useAppState } from '@/hooks/useAppState'
 import { useGeneralSetting } from '@/hooks/useGeneralSetting'
+import { reportsUsdCost } from '@/lib/messageCost'
+import { servedByExtractor } from '@/lib/servedBy'
 import { ensureAnthropicHeaders } from '@/lib/remoteModelCatalog'
 
 /**
@@ -1431,6 +1433,10 @@ export class ModelFactory {
       headers,
       includeUsage: true,
       fetch: fetchImpl,
+      // True for OpenRouter under any name; it alone routes between providers.
+      ...(reportsUsdCost(provider)
+        ? { metadataExtractor: servedByExtractor }
+        : {}),
     })
 
     const model = openAICompatible.languageModel(modelId)

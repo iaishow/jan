@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { DropdownMenu, DropdownMenuItem, DropdownMenuPortal, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent } from '@/components/ui/dropdown-menu'
 import { DropdownMenu as MenuPrimitive } from 'radix-ui'
@@ -150,6 +150,12 @@ function ReasoningSubmenu({ t, label, accessibleLabel, value, choices, onChange 
   )
 }
 
+function scrollRowToTop(list: HTMLElement | null, index: number) {
+  const row = list?.children[index] as HTMLElement | undefined
+  // Offsets, unlike client rects, ignore the popover's opening zoom.
+  if (list && row) list.scrollTop = row.offsetTop - (list.children[0] as HTMLElement).offsetTop
+}
+
 export default function ComposerModelPicker({
   model, useLastUsedModel = false, onModelChange, className, disabled,
 }: ComposerModelPickerProps) {
@@ -171,6 +177,7 @@ export default function ComposerModelPicker({
 
   const resultsId = useId()
   const footerRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
 
   // DropdownMenu.Content owns a focus scope even though this footer is inline.
   // Its public API does not expose open autofocus; restore search after mount.
@@ -302,15 +309,31 @@ export default function ComposerModelPicker({
     setOpen(false)
   }
 
-  const results = available.flatMap((p) => p.models.map((m) => ({ provider: p, model: m })))
+  const rows = available.flatMap((p) => p.models.map((m) => ({ provider: p, model: m })))
+  // The selected model keeps its place, so its neighbours are at hand; the
+  // list opens scrolled to it instead.
+  const homeIndex = Math.max(0, rows.findIndex((row) => row.provider.provider === selectedProvider && row.model.id === selectedModel?.id))
+  const results = rows
     .filter(({ provider: p, model: m }) => {
       const text = `${getModelDisplayName(m)} ${m.id} ${p.provider} ${getProviderTitle(p.provider)}`.toLowerCase()
       return query.toLowerCase().trim().split(/\s+/).every((term) => text.includes(term))
     })
-    .sort((a, b) => {
-      const selected = (x: typeof a) => x.provider.provider === selectedProvider && x.model.id === selectedModel?.id
-      return Number(selected(b)) - Number(selected(a))
-    })
+
+  // The list mounts with the popover, a render after `open` is set.
+  const homeRef = useRef(homeIndex)
+  homeRef.current = homeIndex
+  const attachList = useCallback((list: HTMLDivElement | null) => {
+    listRef.current = list
+    scrollRowToTop(list, homeRef.current)
+  }, [])
+
+  // Matches start at the top; without a search the list is back at the selection.
+  const searching = query.trim() !== ''
+  useLayoutEffect(() => {
+    scrollRowToTop(listRef.current, searching ? 0 : homeIndex)
+    // Only when the search changes: the reader's own scrolling stands otherwise.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query, searching])
 
   const displayName = selectedModel ? getModelDisplayName(selectedModel) : t('common:modelPicker.selectModel')
   // Keep the identifying tail visible on narrow composers; desktop retains the
@@ -321,7 +344,7 @@ export default function ComposerModelPicker({
     <>
       <Popover open={open} onOpenChange={(next) => {
         setOpen(next)
-        if (next) { setQuery(''); setActiveIndex(0) }
+        if (next) { setQuery(''); setActiveIndex(homeIndex) }
       }}>
         <PopoverTrigger asChild>
           <button ref={triggerRef} type="button" disabled={disabled} aria-label={t('common:modelPicker.triggerLabel', { name: selectedModel ? getModelDisplayName(selectedModel) : t('common:modelPicker.none') })} data-testid="model-selector-trigger" title={displayName}
@@ -343,7 +366,10 @@ export default function ComposerModelPicker({
               <input ref={searchRef} role="combobox" aria-label={t('common:modelPicker.searchLabel')} aria-expanded={open} aria-controls={resultsId} aria-autocomplete="list"
                 aria-activedescendant={results[activeIndex] ? `${resultsId}-${activeIndex}` : undefined}
                 value={query} placeholder={t('common:modelPicker.searchPlaceholder')} className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none"
-                onChange={(e) => { setQuery(e.target.value); setActiveIndex(0) }}
+                onChange={(e) => {
+                  setQuery(e.target.value)
+                  setActiveIndex(e.target.value.trim() ? 0 : homeIndex)
+                }}
                 onKeyDown={(e) => {
                   if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation()
                   if (e.nativeEvent.isComposing) return
@@ -366,7 +392,7 @@ export default function ComposerModelPicker({
                 }} />
             </div>
           </div>
-          <div id={resultsId} role="listbox" aria-label={t('common:modelPicker.listLabel')} className="min-h-0 max-h-56 shrink overflow-y-auto p-1.5">
+          <div id={resultsId} ref={attachList} role="listbox" aria-label={t('common:modelPicker.listLabel')} className="min-h-0 max-h-56 shrink overflow-y-auto p-1.5">
             {results.map(({ provider: p, model: m }, index) => {
               const selected = p.provider === selectedProvider && m.id === selectedModel?.id
               return <button type="button" role="option" tabIndex={-1} aria-selected={selected} id={`${resultsId}-${index}`} key={`${p.provider}/${m.id}`}
