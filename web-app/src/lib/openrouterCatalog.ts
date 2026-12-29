@@ -233,6 +233,11 @@ export function loadOpenRouterProviderStats(
   return pending
 }
 
+/** The model's page on openrouter.ai, the one its model list links to. */
+export function openRouterModelPageUrl(modelId: string): string {
+  return `https://openrouter.ai/${modelId.split('/').map(encodeURIComponent).join('/')}`
+}
+
 /** `1.25` -> `$1.25`, `0.2574` -> `$0.26`, `0.015` -> `$0.015`. */
 export function formatOpenRouterPrice(perMillionUsd: number): string {
   if (perMillionUsd === 0) return '$0'

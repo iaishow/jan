@@ -4,6 +4,7 @@ import {
   formatOpenRouterPrice,
   loadOpenRouterModelInfo,
   loadOpenRouterProviderStats,
+  openRouterModelPageUrl,
   parseOpenRouterModelInfo,
   resetOpenRouterCatalogCache,
   summarizeOpenRouterEndpoints,
@@ -18,6 +19,14 @@ const rows = [
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status })
 
 beforeEach(() => resetOpenRouterCatalogCache())
+
+describe('openRouterModelPageUrl', () => {
+  it('keeps the author/model path and escapes the rest', () => {
+    expect(openRouterModelPageUrl('openai/gpt-5')).toBe('https://openrouter.ai/openai/gpt-5')
+    expect(openRouterModelPageUrl('~x/latest:free')).toBe('https://openrouter.ai/~x/latest%3Afree')
+    expect(openRouterModelPageUrl('a/b?c#d')).toBe('https://openrouter.ai/a/b%3Fc%23d')
+  })
+})
 
 describe('parseOpenRouterModelInfo', () => {
   const info = parseOpenRouterModelInfo(rows)
