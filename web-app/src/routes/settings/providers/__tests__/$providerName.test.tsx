@@ -457,6 +457,30 @@ describe('ProviderDetail route', () => {
       expect(screen.getByTestId('add-model')).toBeInTheDocument()
     })
 
+    it('links OpenRouter model names to their page, and no other provider’s', () => {
+      const models = [{ id: 'openai/gpt-5', capabilities: [] }]
+      h.providerMap.openrouter = {
+        ...h.openaiProvider,
+        provider: 'openrouter',
+        models,
+      }
+      h.params.providerName = 'openrouter'
+      const { unmount } = renderComponent()
+      expect(screen.getByRole('link', { name: 'openai/gpt-5' })).toHaveAttribute(
+        'href',
+        'https://openrouter.ai/openai/gpt-5'
+      )
+      unmount()
+      delete h.providerMap.openrouter
+
+      h.providerMap.other = { ...h.openaiProvider, provider: 'other', models }
+      h.params.providerName = 'other'
+      renderComponent()
+      expect(screen.getByText('openai/gpt-5')).toBeInTheDocument()
+      expect(screen.queryByRole('link', { name: 'openai/gpt-5' })).toBeNull()
+      delete h.providerMap.other
+    })
+
     describe('model filter', () => {
       const box = () => screen.queryByRole('searchbox')
       const shown = () =>

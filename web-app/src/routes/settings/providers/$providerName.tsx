@@ -21,6 +21,8 @@ import { DialogDeleteAllModels } from '@/containers/dialogs/DeleteAllModels'
 import { DialogClearModels } from '@/containers/dialogs/ClearModels'
 import { OpenRouterModelMeta } from '@/containers/OpenRouterModelMeta'
 import { OPENROUTER_PROVIDER } from '@/lib/openrouterReasoning'
+import { openRouterModelPageUrl } from '@/lib/openrouterCatalog'
+import { ExternalAnchor } from '@/components/ExternalAnchor'
 import { FavoriteModelAction } from '@/containers/FavoriteModelAction'
 import { route } from '@/constants/routes'
 import DeleteProvider from '@/containers/dialogs/DeleteProvider'
@@ -1198,7 +1200,16 @@ function ProviderDetail() {
                               className="font-medium line-clamp-1"
                               title={model.id}
                             >
-                              {getModelDisplayName(model)}
+                              {provider?.provider === OPENROUTER_PROVIDER ? (
+                                <ExternalAnchor
+                                  href={openRouterModelPageUrl(model.id)}
+                                  className="hover:underline focus-visible:underline"
+                                >
+                                  {getModelDisplayName(model)}
+                                </ExternalAnchor>
+                              ) : (
+                                getModelDisplayName(model)
+                              )}
                             </h1>
                             <Capabilities capabilities={capabilities} />
                             {model.imported && (
